@@ -63,6 +63,49 @@ class WritebackReportTest(unittest.TestCase):
         self.assertIn("采样前缀 15, 30", html)
         self.assertIn("a · seed 42", html)
 
+    def test_bar_axes_cover_values_and_keep_bars_inside_plot(self):
+        cases = [
+            ("same_direction_equal_rate", (.997001, .997002, None, .997004)),
+            ("same_direction_equal_rate", (.9998, .9999, 1.0, None)),
+            ("alpha", (-1.0003, -1.0002, -1.0001, -1.0)),
+            ("alpha", (-0.5, 0.0, 0.5, None)),
+            ("mae", (0.0, 0.0, 0.0, 0.0)),
+            ("alpha", (1.0, 1.0, 1.0, 1.0)),
+        ]
+        for metric, values in cases:
+            with self.subTest(metric=metric, values=values):
+                path = Path(self.temp.name) / "bars.svg"
+                rows = {s: {metric: v} for s, v in zip(report.SCHEMES, values)}
+                report._bars(path, metric, "", rows, metric)
+                svg = ElementTree.parse(path)
+                ticks = svg.findall('.//{*}text[@text-anchor="middle"]')
+                scale = 100 if metric in report.PERCENT else 1
+                labels = [float(t.text.rstrip("%")) / scale for t in ticks]
+                self.assertGreaterEqual(len(labels), 2)
+                self.assertEqual(labels, sorted(set(labels)))
+                observed = [v for v in values if v is not None]
+                self.assertLessEqual(labels[0], min(observed) + 1e-12)
+                self.assertGreaterEqual(labels[-1], max(observed) - 1e-12)
+                if metric.endswith("_rate"):
+                    self.assertLessEqual(labels[-1], 1.0)
+                if len(set(observed)) > 1 and min(observed) * max(observed) > 0:
+                    self.assertLess(labels[-1] - labels[0], 5 * (max(observed) - min(observed)))
+                    self.assertIn("柱形起点", "".join(svg.getroot().itertext()))
+                    value_labels = [node.text for node in svg.findall('.//{*}text[@text-anchor="end"]')
+                                    if node.text != "—"]
+                    self.assertEqual(len(set(value_labels)), len(set(observed)))
+                left, right = float(ticks[0].get("x")), float(ticks[-1].get("x"))
+                for (_, color), value in zip(report.SCHEMES.values(), values):
+                    marks = [mark for tag in ("rect", "circle")
+                             for mark in svg.findall(f'.//{{*}}{tag}[@fill="{color}"]')]
+                    self.assertEqual(len(marks), int(value is not None))
+                    for mark in marks:
+                        start = float(mark.get("x", mark.get("cx")))
+                        end = start + float(mark.get("width", 0))
+                        self.assertLessEqual(left - .02, start)
+                        self.assertLessEqual(start, end)
+                        self.assertLessEqual(end, right + .02)
+
     def test_atomic_failure_preserves_previous_files(self):
         curve = dict(experiment="run", trajectory="own", seed=42, scheme="bf16", step=1,
                      scope="总体", metric="train_loss", value=3.0)

@@ -49,13 +49,13 @@ def _scheme_label(key):
     return SCHEMES.get(key, ("BF16" if key == "bf16" else key, "#46566a"))
 
 
-def _number(value, percent=False):
+def _number(value, percent=False, digits=5):
     if value is None:
         return "—"
     v = value * 100 if percent else value
     if not math.isfinite(v):
         raise ValueError(f"图表遇到非有限值 {value}")
-    return format(v, ".5g") + ("%" if percent else "")
+    return format(v, f".{digits}g") + ("%" if percent else "")
 
 
 def _text(x, y, label, size=14, anchor="start", color="#203240", bold=False):
@@ -91,31 +91,53 @@ def _extent(values, include_zero):
 
 def _bars(path, title, subtitle, by_scheme, metric):
     values = [row[metric] for row in by_scheme.values() if row.get(metric) is not None]
-    lo, hi = _extent(values or [0], True)
+    if len(set(values)) < 2:
+        lo, hi = _extent(values or [0], True)
+    else:
+        smallest, largest = min(values), max(values)
+        pad = max((largest - smallest) / 8, 4 * math.ulp(max(abs(smallest), abs(largest))))
+        lo, hi = smallest - pad, largest + pad
+        if smallest >= 0:
+            lo = max(0.0, lo)
+        if largest <= 0:
+            hi = min(0.0, hi)
+        if metric.endswith("_rate"):
+            hi = min(1.0, hi)
+    baseline = min(max(0.0, lo), hi)
     left, right = 160, 660
     def x(v):
         return left + (v - lo) / (hi - lo) * (right - left)
     marks = []
     percent = metric in PERCENT
-    for i in range(5):
-        tick = lo + (hi - lo) * i / 4
+    ticks = [lo, *(lo + (hi - lo) * (i / 4) for i in (1, 2, 3)), hi]
+    # Use enough precision to distinguish both nearby tick labels and nearby scheme values.
+    for digits in range(5, 18):
+        if all(len({_number(v, percent, digits) for v in group}) == len(set(group))
+               for group in (ticks, values)):
+            break
+    ticks = list(dict.fromkeys(ticks))
+    for tick in ticks:
         pos = x(tick)
         marks += [f'<path d="M{pos:.2f} 81v174" stroke="#d7dfe3"/>',
-                  _text(pos, 277, _number(tick, percent), 12, "middle", "#526a74")]
-    marks += [f'<path d="M{x(0):.2f} 81v174" stroke="#697e87"/>']
+                  _text(pos, 277, _number(tick, percent, digits), 12 if digits <= 13 else 10, "middle", "#526a74")]
+    origin = x(baseline)
+    marks.append(f'<path d="M{origin:.2f} 81v174" stroke="#697e87"/>')
     for i, (scheme, (label, color)) in enumerate(SCHEMES.items()):
         y = 101 + 44 * i
         value = by_scheme[scheme].get(metric)
         marks += [_text(24, y + 6, label, 15)]
         if value is not None:
-            x0, x1 = sorted((x(0), x(value)))
+            x0, x1 = sorted((origin, x(value)))
             if x0 == x1:
                 marks.append(f'<circle cx="{x0:.2f}" cy="{y}" r="3" fill="{color}"/>')
             else:
                 marks.append(f'<rect x="{x0:.2f}" y="{y-10}" width="{x1-x0:.2f}" '
                              f'height="20" fill="{color}"/>')
-        marks.append(_text(793, y + 6, _number(value, percent), 15, "end"))
-    _svg(path, title, subtitle, 297, marks)
+        marks.append(_text(793, y + 6, _number(value, percent, digits), 15 if digits <= 11 else 11, "end"))
+    if baseline != 0:
+        label = _number(baseline, percent, digits)
+        marks.append(_text(left, 304, f"横轴局部放大，柱形起点为 {label}", 13, color="#526a74"))
+    _svg(path, title, subtitle, 320 if baseline != 0 else 297, marks)
 
 
 def _lines(path, title, subtitle, series, *, compare_bf16=False):
