@@ -1,0 +1,27 @@
+d36 1
+a36 1
+    """Read CPU capture matrices and return CPU FP32 matrices for streaming statistics.
+d62 128
+a189 2
+        # Decode BF16 on the host. CUDA sees only FP32 storage, even on Volta.
+        return x.float().contiguous().to(self.device)
+d277 1
+a277 9
+            a0, a1 = left
+            b0, b1 = right
+            total = torch.mm(a0, b0)
+            if a1 is not None:
+                total.add_(torch.mm(a0, b1))
+                total.add_(torch.mm(a1, b0))
+            if self.profile == 'h20-r2' and not torch.isfinite(total).all():
+                raise FloatingPointError('H20-R2 GEMM produced nonfinite values')
+            result[row, col].copy_(total)
+d357 26
+a382 4
+    @staticmethod
+    def applied_output(raw):
+        # Complete GEMM output is already on the host. Apply the model boundary
+        # there without uploading it again; no native BF16 runs on the GPU.
+d384 1
+a384 1
+        return pq_formats.applied_output(raw)

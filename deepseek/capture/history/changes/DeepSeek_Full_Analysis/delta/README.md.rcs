@@ -1,0 +1,13 @@
+d3 1
+a3 1
+对整个 30-step 采集同时分析原值、逐步和累计误差、全部局部 dW 时，请从 [全量运行说明](FULL_RUN.md) 开始。直接执行 `python3 -u run_full_analysis.py --layers-per-batch 2` 即可按批暂存和回放。
+d7 1
+a7 1
+## 在现有服务器上运行
+d9 1
+a9 1
+本次 retry 探针已经成功读取两个运行，正式分析直接使用 `analyze.py`。将工具 ZIP 放入 `/data/deepseek/`，在已安装项目依赖的环境中执行。
+d13 1
+a13 2
+unzip -q DeepSeek_Dump_Numeric_v2.zip
+cd DeepSeek_Dump_Numeric_v2

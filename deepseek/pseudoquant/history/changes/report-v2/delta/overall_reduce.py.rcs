@@ -1,0 +1,13 @@
+d44 5
+d51 1
+a51 1
+        self.ss += std * std * n + shift * shift * (self.n / total) * n
+d55 3
+d84 9
+d132 14
+d218 16
+d318 1
+a318 1
+    def finish(self):
+d320 4
+d330 12

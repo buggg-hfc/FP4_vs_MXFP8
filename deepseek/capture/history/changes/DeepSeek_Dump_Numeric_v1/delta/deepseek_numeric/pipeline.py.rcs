@@ -1,0 +1,126 @@
+d20 2
+a21 1
+from .archives import stream_groups
+d27 1
+a27 1
+from .temporal import temporal_stats
+d58 9
+d68 1
+a68 11
+    # Size/mtime source signatures are used for local resume, not as cryptographic validation.
+    files = []
+    for base, dirs, names in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if not d.startswith('.'))
+        for name in sorted(names):
+            if name.startswith('.'):
+                continue
+            path = Path(base) / name
+            stat = path.stat()
+            files.append((path.relative_to(root).as_posix(), stat.st_size, stat.st_mtime_ns))
+    return digest('capture-index-3', str(root), files)
+d75 1
+a75 1
+def inventory(root, out, work, fresh=False):
+d78 6
+d109 2
+a110 1
+            if m.name.lower().endswith('.json') and m.size <= 12*1024**2:
+d116 1
+a116 1
+    index = dict(signature=stamp, entries=entries, documents=docs, issues=notes)
+d119 1
+a119 1
+        dict(path=e['path'], bytes=e['bytes'], **infer_meta(e['path'])) for e in entries
+a175 6
+SAMPLE_EVIDENCE = {'sample_id','sample_ids','sample_ids_hash','sample_ids_sha256','batch_uid'}
+TOKEN_EVIDENCE = {'token_ids','token_ids_hash','token_ids_sha256'}
+ROUTE_EVIDENCE = {'route_indices','route_indices_sha256','route_ids','expert_token_indices',
+                  'expert_permutation','permutation_sha256'}
+
+
+d184 2
+d300 1
+a300 1
+    filt={f:values(getattr(args,k)) for f,k in [('step','steps'),('rank','ranks'),('layer','layers'),
+d302 2
+a303 2
+              ('run','runs')]}
+    version=digest('analysis-v1.1',idx['signature'],rules,parameters(args))
+d311 4
+a314 1
+        m=infer_meta(p,metadata=sidecar(p,docs))
+d317 1
+a317 1
+        if not overridden and not permitted(m,{k:v for k,v in filt.items() if k in ('run','step','rank','layer','microbatch') and m.get(k) not in (None,'unknown')}):
+d325 1
+a325 1
+            if permitted(rec,{k:v for k,v in filt.items() if k in ('step','run')}) and not any(filt[k] for k in ('role','rank','component','layer','expert','microbatch')):
+d328 2
+d340 1
+a340 2
+        prefixes={str(parent) for name in candidates for parent in PurePosixPath(name).parents}
+        groups=[g for g in groups if g.name in prefixes or g.name in candidates]
+d348 5
+d357 8
+a364 5
+            if args.temporal and rr['role']=='dW' and rr.get('step') is not None:
+                try:
+                    tparts[k]=(dcache.put(rr['id'],ref),dcache.put(yy['id'],val))
+                except OSError as e:
+                    raise OSError('时间累计输入暂存空间不足，请增大 --temporal-cache-gib 或按层、rank、组件分批。') from e
+d373 2
+d395 1
+a395 1
+                raw=store.add(source_key,dict(meta,kind='raw'),stats)
+d421 7
+d443 2
+d467 5
+d479 1
+a479 1
+            raise ValueError('扫描成员数与清单不一致，请检查输入是否变化并使用 --refresh-inventory')
+d486 1
+a486 1
+        if args.temporal and tparts:
+d488 16
+a503 2
+            for k in tparts:
+                groups_t[k[1:]].append(k)
+d506 4
+a509 5
+                series_id=digest(version,'temporal',series,[paired[k] for k in keys])
+                target=None
+                if args.keep_latest:
+                    target=out/'latest_dW'/(series_id+'.npy')
+                    target.parent.mkdir(parents=True,exist_ok=True)
+d512 11
+a522 2
+                        a,b=tparts[k]
+                        yield k[0],dcache.get(a),dcache.get(b)
+d525 1
+a525 1
+                            expected_steps=args.expected,save_latest=target)
+d530 4
+a533 1
+                           'latest_file':str(target.relative_to(out)) if target else None}
+d536 3
+d540 1
+a540 1
+                    for item in tparts[k]:
+d546 3
+d550 2
+d560 1
+a560 1
+    write_text(report/'records.jsonl',''.join(js(r)+'\n' for r in all_records))
+d564 1
+a564 1
+            slot=coverage[tuple(rec.get(d) for d in ('run','step','role','component','dtype','representation'))]
+d567 2
+a568 2
+    csv_table(report/'coverage.csv',[{**dict(zip(('run','step','role','component','dtype','representation'),k)),**v}
+            for k,v in coverage.items()],('run','step','role','component','dtype','representation','tensors','elements'))
+d570 5
+a574 1
+    summary=dict(members=counts['members'],candidate_members=len(candidates),kinds=dict(Counter(r['kind'] for r in all_records)),
+d578 1
+a578 1
+    return 0 if counts['tensor'] else 2

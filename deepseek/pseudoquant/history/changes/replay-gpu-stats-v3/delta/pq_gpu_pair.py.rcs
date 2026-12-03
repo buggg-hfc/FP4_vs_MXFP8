@@ -1,0 +1,14 @@
+d47 16
+d65 4
+a68 2
+    exponent = torch.frexp(x)[1].long()
+    codes = torch.where(x == 0, 0, exponent+1074)
+d108 1
+a108 3
+        exponent = torch.frexp(ar)[1]
+        spacing = torch.where(z, -133, torch.clamp_min(exponent-8, -133))
+        ulp = torch.ldexp(ad, -spacing)
+d222 1
+a222 2
+    spacing = torch.where(nz,(torch.frexp(ar)[1]-8).clamp_min(-133),-133)
+    ulp = torch.ldexp(ad,-spacing)

@@ -1,0 +1,22 @@
+d1 1
+a1 1
+"""Coordinate-wise dW accumulation over observed BF16/MXFP8 capture pairs.
+d10 1
+d22 49
+d170 2
+a171 1
+def temporal_stats(pairs, *, work_dir, chunk_size=1_048_576, expected_steps=None, save_latest=None):
+d183 2
+a184 1
+    which either run was nonfinite at any included step.
+d199 6
+a204 2
+    if dest is not None:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+d210 2
+a216 2
+                if expected is not None and step not in expected:
+                    raise ValueError(f"Step {step} falls outside the requested capture schedule")
+d234 7
+d243 2
+d248 2

@@ -1,0 +1,33 @@
+d199 1
+a199 1
+def _one_gemm(lhs, rhs, output, tag, gpu, verify):
+d206 5
+a210 1
+    gpu_ref = orient(gpu.reference_gemm(lhs,rhs))
+d218 2
+d236 12
+a247 2
+        raw = orient(fmt.matmul_parts(cpu_l,cpu_r))
+        graw = orient(gpu.matmul_parts(*gpu_parts))
+a248 1
+        bound = orient(verify.gemm_bound(cpu_l,cpu_r))
+d261 2
+d269 2
+a270 1
+def _evaluate(inputs, sources, skinny, skinny_info, steps, gpu, verify):
+d275 5
+a279 1
+            report, deltas, signal = _one_gemm(*inputs[step][output], output, f'step_{step}/{output}', gpu, verify)
+d302 5
+a306 1
+    return dict(operands=sources, gemms=results, temporal_dW=prefixes, skinny_dW={**skinny_info,**report})
+d309 1
+a309 1
+def verify_staged(staged, steps, profile, gpu_id, gpu_tile_mib, carrier='fp32'):
+d321 2
+d333 2
+a334 1
+                report = _evaluate(inputs, sources, skinny, skinny_info, requested, gpu, verify)
+d341 1
+a341 1
+        return dict(status='passed', scope=location, steps=requested, profile=profile, carrier=carrier,

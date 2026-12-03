@@ -1,0 +1,9 @@
+d101 47
+d153 3
+a155 3
+    Pointer escaping. No implicit step numbers, percentage conversion, exp(loss),
+    accuracy recomputation or scalar broadcast. Counts accompany a metric but
+    cannot independently produce observation rows.
+d170 1
+a170 1
+    output = []

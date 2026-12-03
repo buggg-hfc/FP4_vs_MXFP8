@@ -2,14 +2,13 @@
 """Export component-pooled forward Y, weight-gradient dW and gradient-input dY diagnostics."""
 import argparse
 import csv
-import gzip
 import json
 import math
 import os
 import sys
 import tempfile
 from collections import Counter, defaultdict
-from itertools import groupby
+from itertools import chain, groupby
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -18,10 +17,10 @@ sys.path.insert(0, str(report_source if report_source.is_dir() else HERE/'kit'/'
 from overall_bands import BAND_DEFINITIONS
 from overall_full_bands import FULL_BAND_DEFINITIONS
 from overall_input import _entries, _failed_report_scopes, _scope, layout
-from overall_reduce import _Pair, _Temporal, operator_row
+from overall_reduce import OverallReducer, _Pair, operator_row
 from overall_supplement import OutputBands, Supplement, config_signature, supplement_signature
 from dy_export import iter_dy_pairs
-from dy_supplement import DySupplement
+from dy_supplement import DySupplement, read_gz
 
 
 DIMS = ['group', 'role', 'usage', 'run', 'boundary', 'quant_part', 'step']
@@ -47,8 +46,7 @@ def scopes(report, filters):
             pos = (int(path.parent.parent.name[6:]), int(path.parent.name[5:]), path.name[:-8])
             if not chosen(pos):
                 continue
-            with gzip.open(path, 'rt', encoding='utf8') as src:
-                cp = json.load(src)
+            cp = read_gz(path)
             if tuple(cp['scope']) != pos:
                 raise ValueError(f'检查点的位置与路径冲突 {path}')
             yield pos, cp.get('signature'), cp['status'], cp['rows'] if cp['status']=='success' else []
@@ -62,6 +60,30 @@ def scopes(report, filters):
             seen.add(pos)
             if chosen(pos):
                 yield pos, None, 'partial' if pos in failed else 'success', [] if pos in failed else list(batch)
+
+
+def selected_entries(rows, report, steps, schemes, op_extra, dy_extra):
+    """Match every supplement ID, loading charts only for requested pairs."""
+    selected = []
+    for row in rows:
+        role = row.get('role')
+        if role not in ('Y', 'dW', 'dX', 'dY'):
+            continue
+        if role == 'dY' and row.get('boundary') != 'operand':
+            continue
+        include_step = steps is None or row['step'] in steps
+        include_run = schemes is None or row['run'] in schemes
+        if role == 'dX' or not (include_step and include_run):
+            if row.get('kind') == 'pair':
+                if role == 'dY':
+                    dy_extra.take(row)
+                elif operator_row(row):
+                    op_extra.take(row)
+        # A selected candidate can still need the BF16 raw reference.
+        if role != 'dX' and include_step and (include_run or row.get('run') == 'bf16'):
+            selected.append(row)
+
+    return chain(_entries(selected, report, True), iter_dy_pairs(selected, report))
 
 
 class PairGroup:
@@ -143,7 +165,7 @@ def export(args):
     signature = config_signature(report)
     checkpoint_sig = None
     pairs = defaultdict(PairGroup)
-    temporal, temporal_scopes, temporal_counts = defaultdict(_Temporal), defaultdict(set), Counter()
+    temporal = OverallReducer()
     coverage = []
     n_rows = Counter()
     for pos, sig, status, rows in scopes(report, filters):
@@ -160,38 +182,15 @@ def export(args):
             if op_extra.binding and bind is None:
                 bind = op_extra.binding
             dy_extra = DySupplement(dy_full, pos, sig or signature)
-            selected = lambda row: ((steps is None or row['step'] in steps)
-                                    and (schemes is None or row['run'] in schemes))
-            # All output-only supplement IDs, including dX, are matched before filtering.
-            # Only the two requested output roles load chart sidecars.
-            keep = []
-            for row in rows:
-                if row.get('role') in ('Y','dX','dW') and operator_row(row):
-                    if row['kind']=='pair' and (row['role']=='dX' or not selected(row)):
-                        op_extra.take(row)
-                if row.get('role') in ('Y','dW') and selected(row):
-                    keep.append(row)
-                elif row.get('role') in ('Y','dW') and row.get('run')=='bf16' and (steps is None or row['step'] in steps):
-                    keep.append(row)
-            for row, ref, val, chart in _entries(keep, report, True):
-                if not operator_row(row):
-                    continue
-                if row['kind']=='temporal':
-                    key = (row['run'],row['boundary'],row['step'],tuple(row['sampled_steps']))
-                    temporal[key].add(row['metrics'],None,None,None)
-                    temporal_scopes[key].add(pos)
-                    temporal_counts[key] += 1
-                    counts['dW_temporal'] += 1
+            for row, ref, val, chart in selected_entries(rows, report, steps, schemes, op_extra, dy_extra):
+                if row['kind'] == 'temporal':
+                    if temporal.add(row):
+                        counts['dW_temporal'] += 1
                 else:
-                    pairs[dimensions(row)].add(pos,row,ref,val,chart,op_extra.take(row))
+                    supplement = dy_extra if row['role'] == 'dY' else op_extra
+                    pairs[dimensions(row)].add(pos, row, ref, val, chart, supplement.take(row))
                     counts[row['role']] += 1
             op_extra.check_consumed(pos)
-            for row in rows:
-                if row.get('role')=='dY' and row.get('kind')=='pair' and row.get('boundary')=='operand' and not selected(row):
-                    dy_extra.take(row)
-            for row, ref, val, chart in iter_dy_pairs(rows, report, steps=steps, schemes=schemes):
-                pairs[dimensions(row)].add(pos,row,ref,val,chart,dy_extra.take(row))
-                counts['dY'] += 1
             dy_extra.finish()
         coverage.append(dict(meta, **{role:counts[role] for role in ('Y','dW','dY','dW_temporal')}))
         n_rows.update(counts)
@@ -201,11 +200,11 @@ def export(args):
         raise ValueError('所选范围没有可用的 Y、dW 或 dY 配对误差记录')
     scalar, bands = data_rows(pairs)
     sums = []
-    for key, acc in sorted(temporal.items()):
-        scheme,boundary,step,prefix = key
+    for key, acc in sorted(temporal.groups.items()):
+        _, scheme, _, _, boundary, step, prefix = key
         sums.append(dict(group='dW', role='dW', usage='for_dW', run=scheme, boundary=boundary,
                          quant_part='output', step=step, sampled_steps=','.join(map(str,prefix)),
-                         **count_fields(temporal_scopes[key],temporal_counts[key]), **acc.result()))
+                         **count_fields(temporal.scopes[key],temporal.counts[key]), **acc.result()))
     out.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=out) as folder:
         tmp = Path(folder)

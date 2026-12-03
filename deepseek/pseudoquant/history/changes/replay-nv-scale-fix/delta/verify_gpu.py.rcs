@@ -1,0 +1,20 @@
+d207 34
+a240 1
+def _protocol(full, tiled, device, profile, checks=None):
+d242 1
+d259 8
+d292 6
+d362 1
+a362 1
+def verify_device(device, *, profile='sft-v2', carrier='fp32'):
+d385 1
+d391 7
+a397 1
+            _protocol(whole,tiled,name,profile,checks=checks)
+d423 2
+d427 1
+a427 1
+    report = dict(status='failed',profile=args.profile,carrier=args.carrier,devices=[])
+d436 1
+a436 1
+                result = verify_device(device,profile=args.profile,carrier=args.carrier)

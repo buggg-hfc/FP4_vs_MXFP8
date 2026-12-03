@@ -1,0 +1,82 @@
+d6 1
+d10 1
+d14 2
+d22 1
+d99 61
+a159 1
+def inspect_cell(folder, scope, expert, steps, signature, *, cached):
+d166 6
+a171 1
+            if receipt.get('signature') != signature or receipt.get('stamp') != output_stamp(folder):
+a172 1
+        report = manifest(folder/'replay.json')
+d180 6
+a185 3
+        complete = (report.get('dw_comparison') == 'training-trajectories' and
+                    (folder/'metrics.csv').is_file() and (folder/'index.html').is_file() and
+                    full_sum(folder, temporal, steps, report['step_results']))
+d189 2
+d194 1
+a194 1
+    except (ValueError, OSError, KeyError, TypeError, EOFError) as exc:
+d226 3
+d239 2
+d280 1
+a280 1
+def publish_curves(out, rows):
+d283 10
+d311 1
+a311 1
+def cached_group(out, scope, steps, signature):
+d316 2
+a317 1
+    results = [inspect_cell(folder/cell_name(e), scope, e, steps, signature, cached=True)
+d338 2
+a339 1
+        row = inspect_cell(folder, scope, expert, steps, signature, cached=True)
+d350 2
+a351 1
+                               dw_comparison='training-trajectories', temporal=True)
+d355 8
+a362 2
+            replay.run_replay(opts)
+            row = inspect_cell(folder, scope, expert, steps, signature, cached=False)
+d366 2
+a367 1
+                write_text(folder/'completion.json', js(dict(signature=signature, stamp=output_stamp(folder))))
+d375 14
+a388 1
+def run(args, contract, on_stage=None, *, skip_stage=None):
+d402 1
+a402 1
+    signature = digest(VERSION, package_hash(), source_signature(args.root), steps, args.microbatch)
+d408 1
+a408 1
+        raw_layers = {layer for layer in batch if on_stage is not None
+d415 1
+a415 1
+            prior = cached_group(args.out,scope,steps,signature)
+d429 2
+a430 2
+            for layer in sorted(raw_layers):
+                layer_root = stage/f'layer_{layer:02d}'
+d432 7
+a438 3
+                on_stage(layer,layer_root)
+            for scope in pending:
+                rows.extend(process_scope(args,stage,scope,steps,signature,seen))
+d442 2
+a443 1
+    publish_curves(args.out,rows)
+d449 1
+a449 1
+def main(argv=None, *, on_stage=None, skip_stage=None):
+d459 2
+d464 7
+a470 3
+    args.work_dir = (args.work_dir or args.out/'work').expanduser().resolve()
+    if args.layers_per_batch <= 0 or not args.root.is_dir():
+        cli.error('expected positive --layers-per-batch and existing --root')
+d483 1
+a483 1
+        return run(args,report['contract'],on_stage,skip_stage=skip_stage)

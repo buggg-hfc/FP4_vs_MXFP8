@@ -10,6 +10,12 @@
 | [plotting](plotting/) | `plot_olmoe_sft_v2.py`、`OLMoE_SFT_结果与图表.zip` 中的 `plot_sft.py` | v2 的离线 SVG/HTML 图册和早期图表导出。另一次单文件发布的 `plot_sft.py` 与 `point_bias/plot_sft.py` 字节相同。 |
 | [原生预训练与 SFT 公共框架](../pretraining/olmoe_native/) | `OLMoE_0924_Native_BF16.tar.gz` | 基础 H20 SFT 版本、V100/B200 相关公共代码；旧训练记录依赖对应发布的源码指纹。 |
 
+多个版本通过 Git 相对符号链接共用字节一致的量化、数据准备和诊断模块。依赖本版本启动目录或断点身份的入口保留在各自目录。在 Linux 的完整 Git 检出中可以直接运行。将单个项目复制到离线机时，从仓库根目录执行以下命令展开链接，得到可独立搬移的源码目录。
+
+```bash
+cp -aL olmoe/sft/metrics_v2 "/tmp/metrics_v2-standalone"
+```
+
 ## H20 训练与误差报告
 
 从本目录进入 `metrics_v2`。先激活实验使用的 Python/CUDA 环境，准备本地 HF 模型和 GSM8K 缓存。以下路径和 GPU 编号按实际分配设置。每个工具目录保留独立的训练与诊断模块，启动时在对应目录内运行。

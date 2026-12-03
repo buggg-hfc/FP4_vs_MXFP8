@@ -1,0 +1,32 @@
+d1 1
+a1 1
+"""Exercise the standalone pause helper against real Linux flock and pidfd objects."""
+d30 1
+a30 2
+@unittest.skipUnless(sys.platform=='linux' and hasattr(os,'pidfd_open') and
+                     hasattr(signal,'pidfd_send_signal'),'requires Linux pidfds')
+d32 8
+a39 1
+    def invoke(self,root):
+d41 1
+a41 1
+                              capture_output=True,text=True,timeout=7)
+d44 19
+a62 16
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            script=root/'run_pseudoquant.py'
+            script.write_text(OWNER_SCRIPT)
+            (root/'configuration.json').write_text(json.dumps({'code':NVFIX_CODE,'options':{'device':'cuda'}}))
+            with subprocess.Popen([sys.executable,'-u',str(script),d],stdout=subprocess.PIPE,text=True) as proc:
+                try:
+                    self.assertEqual(proc.stdout.readline(),'ready\n')
+                    result=self.invoke(root)
+                    self.assertEqual(result.returncode,0,result.stderr)
+                    self.assertIn(str(proc.pid),result.stdout)
+                    self.assertTrue((root/'finished').exists())
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+            self.assertEqual(self.invoke(root).returncode,0)
+d80 38

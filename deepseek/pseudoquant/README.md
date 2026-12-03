@@ -6,6 +6,8 @@
 
 在仓库根目录执行 `cd deepseek/pseudoquant`，然后设置自己的输入和输出路径。原始 BF16/MXFP8 分布统计、仿真与样本导出见[采集分析目录](../capture/)。
 
+回放与采集统计共享的读取器、张量解码、时间累计和报表资源维护在 [capture/online/deepseek_numeric](../capture/online/deepseek_numeric/)。回放包内通过相对符号链接加载这些文件。进入完整仓库即可运行。若只把回放工具发给另一台机器，可从仓库根目录执行 `tar -chzf /tmp/deepseek-pseudoquant.tar.gz deepseek/pseudoquant`，在目标机器解压后进入 `deepseek/pseudoquant`。其中 `-h` 会把链接指向的源码写进压缩包。
+
 回放依赖 Linux、Python 3.10+、NumPy、PyTorch 及 Zstandard 库。下表列出对输入和资源要求不同的入口。
 
 | 工作 | 命令 |
@@ -42,12 +44,14 @@
 | `report-v2` | `DeepSeek_Overall_Errors_v2.pyz` | 从既有报告重建各方向总体与分段 |
 | `report-v3` | `DeepSeek_Overall_Errors_v3.pyz` | 增加跨 Y/dX/dW 的总体汇总 |
 
-每个历史版本的 `files/` 保留相对当前版本有变动的完整源文件，`manifest.json` 记录移除项、历史文件总数和 SHA-256。下例在新目录恢复旧目录并验证每个文件参与计算的整树摘要。
+[版本清单](history/releases.json) 记录基线、版本关系、可执行文件及原交付的校验摘要。`history/changes/` 保存标准 RCS 行差异（`diff -n`）。下例只使用 Python 标准库，校验基线与中间版本，在新目录写出独立源码并恢复可执行权限。
 
 ```bash
 python3 history/restore.py replay-nv-scale-fix /tmp/deepseek-nv-scale-fix
 python3 history/restore.py report-v3 /tmp/deepseek-report-v3
 python3 /tmp/deepseek-report-v3 --help
 ```
+
+维护历史差异时，可用 `diff -n 基线文件 历史文件` 生成对应的 `.rcs` 文件。变更基线源码后，请在临时目录还原受影响版本，核对原发布的校验摘要。
 
 原回放套件的测试可在 `kit/DeepSeek_BF16_PseudoQuant/` 下用 `python3 -m unittest discover -s tests` 执行；涉及 PyTorch、CUDA 或真实分卷的校验需相应环境和输入。

@@ -51,14 +51,16 @@ python3 online/export_real_bf16.py --toolkit online --root "$DATA" \
 |---|---|
 | dsv_outlier.zip | dsv_outlier/ |
 | DeepSeek_Online_Stats.zip | online/，包括 Full Analysis 入口、通用 CLI、仿真及测试 |
-| DeepSeek_Full_Analysis.zip、DeepSeek_Dump_Numeric_v2.zip、DeepSeek_Dump_Numeric_v1.zip | [history/releases.json](history/releases.json) 记录每个版本的源文件，history/variants/ 保留差异。可恢复独立可运行源码树。 |
+| DeepSeek_Full_Analysis.zip、DeepSeek_Dump_Numeric_v2.zip、DeepSeek_Dump_Numeric_v1.zip | [history/releases.json](history/releases.json) 列出源码基线、版本关系和 SHA-256。变更保存在 `history/changes/`。 |
 | run_bf16_only.py、export_real_bf16.py、quick_capture_sim.py、collect_schema2_v3.py | online/ 下的同名脚本 |
 | collect_schema2.py、collect_schema2_lfs_v2.py | [collect_schema2_lfs_v2.py](history/probe_v2/collect_schema2_lfs_v2.py)，这两个原始交付的内容相同。 |
 
-历史还原命令会创建一个新的目标目录。各版本源码共用相同内容的文件。仓库内的服务器示例路径统一为 `/data/deepseek`。报告示例可用 `online/examples/make_demo.py` 从合成数据生成。
+历史还原命令只依赖 Python 标准库，在新目录写出独立源码和原有可执行权限。它先校验基线，再逐版应用标准 RCS 行差异（`diff -n`）并核对各版本的 SHA-256。仓库内的服务器示例路径统一为 `/data/deepseek`。报告示例可用 `online/examples/make_demo.py` 从合成数据生成。
 
 ```bash
 python3 history/restore.py DeepSeek_Full_Analysis /tmp/deepseek-full-analysis
 cd online
 python3 -m unittest discover -s tests
 ```
+
+维护历史差异时，可用 `diff -n 基线文件 历史文件` 生成对应的 `.rcs` 文件。变更基线源码后，请在临时目录还原受影响版本，核对原发布的校验摘要。

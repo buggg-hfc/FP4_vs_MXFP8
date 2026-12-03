@@ -1,0 +1,16 @@
+d75 1
+d93 1
+a93 1
+const dirNames = {fwd:'前向 Y',dgrad:'输入梯度 dX',wgrad:'权重梯度 dW'};
+d105 1
+d132 1
+a132 1
+function refreshControls() {
+d137 5
+a141 1
+  setOptions($('direction'), directions.map(x=>[x,dirNames[x]||x]),'fwd');
+d259 10
+d336 1
+d338 4
+a341 1
+  kind=k;$('metric').selectedIndex=0;refreshControls();

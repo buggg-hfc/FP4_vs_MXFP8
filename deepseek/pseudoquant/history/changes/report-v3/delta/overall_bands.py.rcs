@@ -1,0 +1,13 @@
+d16 2
+d27 1
+d45 9
+d76 61
+d190 1
+a190 1
+                    self.sums[key][i] += val * weight if op == "mean" else val
+d225 3
+a227 1
+                    contributing_records=self.contributing, metric_support=self.support)
+d246 2
+a247 1
+        return {"scale":self.scale.finish(), "rank":self.rank.finish()}

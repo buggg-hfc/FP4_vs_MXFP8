@@ -1,0 +1,16 @@
+d36 16
+a51 1
+    index_records = []
+d65 28
+a92 11
+        index_records.append(item)
+    page = (_ASSETS / 'page.html').read_text(encoding='utf-8')
+    page = page.replace('/* DASHBOARD_STYLE */', (_ASSETS / 'style.css').read_text(encoding='utf-8'))
+    script = '\n'.join((_ASSETS / name).read_text(encoding='utf-8') for name in ('pool.js', 'app.js'))
+    page = page.replace('/* DASHBOARD_SCRIPT */', script)
+    page = page.replace('<!-- DASHBOARD_DATA -->', _json(index_records))
+    index = directory / 'index.html'
+    temporary = directory / 'index.html.tmp'
+    temporary.write_text(page, encoding='utf-8')
+    temporary.replace(index)
+    return index

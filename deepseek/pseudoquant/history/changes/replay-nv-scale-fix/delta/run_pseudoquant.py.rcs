@@ -1,0 +1,78 @@
+d18 1
+d91 1
+a91 1
+def stage_selected(source, scratch, scopes, steps):
+d104 27
+a130 1
+    groups=stream_groups(source,work_dir=scratch,path_filter=paths.__contains__)
+d144 3
+a146 2
+                if len(seen)==1 or len(seen)%50==0 or len(seen)==len(paths):
+                    print(f'本批 BF16 暂存 {len(seen)}/{len(paths)} 个源文件',flush=True)
+d150 54
+d205 6
+d228 2
+a229 1
+        row={**meta,'id':key,'metrics':stats['metrics'],'chart_keys':list(charts)}
+d237 1
+d241 1
+a241 1
+            issues.extend(analyze_scope(files,scope,schemes,Path(folder),emit,opts) or [])
+d246 1
+d248 2
+a249 1
+                execution_device='cpu' if WORKER_GPU is None else f'cuda:{WORKER_GPU}')
+d256 1
+d345 1
+a345 1
+                   gpu_ids=ids,hardware=args.hardware)
+d350 2
+a351 1
+               '--profile',args.profile,'--carrier',args.carrier,'--out',str(fresh)]
+d366 1
+a366 1
+def verify_capture_worker(staged, steps, profile, gpu, gpu_tile_mib, carrier):
+d368 1
+a368 1
+    return verify_staged(staged,steps,profile,gpu,gpu_tile_mib,carrier)
+d374 1
+a374 1
+                   gpu_tile_mib=args.gpu_tile_mib,steps=steps)
+d379 2
+a380 1
+            result = pool.submit(verify_capture_worker,staged,steps,args.profile,gpu,args.gpu_tile_mib,args.carrier).result()
+d398 2
+a399 1
+              chunk_size=262144,sample_size=131072,seed=42,device=args.device)
+d403 2
+d428 1
+a428 1
+    complete=set() if args.validate_only else {s for s in scopes if is_commit(args.out,s,signature)}
+d431 1
+d436 2
+a437 1
+                     carrier=args.carrier,device=args.device,schemes=schemes,steps=steps,
+d447 3
+d459 3
+a461 1
+            progress('running','读取真实 BF16 样本',sample_scope=scope_name(scope))
+d463 1
+a463 1
+                staged = stage_selected(source,Path(buf),[scope],steps)
+d469 8
+d500 3
+a502 1
+                        progress('running','读取 BF16 分卷',batch_layers=group_layers)
+d504 1
+a504 1
+                        staged=stage_selected(source,work,group,steps)
+d559 4
+d570 1
+d573 6
+d580 4
+a583 1
+        args.out = BASE/('deepseek_bf16_pseudoquant_gpu' if args.device=='cuda' else 'deepseek_bf16_pseudoquant')
+d585 4
+d640 3
+a642 1
+          f'仅 BF16 分卷，{args.profile}/{args.carrier}。',flush=True)

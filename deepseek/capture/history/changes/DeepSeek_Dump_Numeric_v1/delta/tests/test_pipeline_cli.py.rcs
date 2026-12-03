@@ -1,0 +1,6 @@
+d10 2
+d35 1
+a35 1
+            self.assertEqual(final['kinds'],dict(raw=61,pair=29,temporal=8,observed=4))
+d46 5
+d53 14

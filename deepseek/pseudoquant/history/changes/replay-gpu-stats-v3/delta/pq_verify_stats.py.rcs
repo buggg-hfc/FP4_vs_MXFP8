@@ -1,0 +1,7 @@
+d3 1
+d83 38
+d125 28
+a152 2
+    return compare_report(cpu(ref.cpu(),val.cpu(),**config),
+                          fast(ref,val,device=device,**config),label)
+d211 2

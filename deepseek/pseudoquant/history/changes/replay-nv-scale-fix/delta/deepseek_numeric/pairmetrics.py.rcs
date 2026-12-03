@@ -1,0 +1,21 @@
+a209 1
+    names = []
+d216 5
+a220 1
+        names.append(f"{a}–{b}%")
+d296 1
+a296 1
+def pair_stats(ref, val, *, chunk_size, sample_size, seed=42, logits=False):
+d348 25
+d403 1
+a403 1
+    sample, hist, strata, orth2 = _segment_profile(ref, val, chunk_size, sample_size, seed, n, scale, metrics["alpha"])
+d405 5
+a409 2
+    _quantiles(metrics, sample)
+    charts.update(_rank_bands(sample))
+d425 1
+a425 3
+    if logits:
+        metrics.update(_logits_kl(ref, val, chunk_size))
+    return {"metrics": metrics, "charts": charts}

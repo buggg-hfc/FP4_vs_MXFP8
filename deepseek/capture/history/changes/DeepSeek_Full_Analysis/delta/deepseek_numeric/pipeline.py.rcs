@@ -1,0 +1,48 @@
+d8 1
+d50 4
+a53 2
+    tmp = path.with_suffix('.csv.partial')
+    with tmp.open('w', newline='', encoding='utf-8-sig') as f:
+d272 1
+a272 1
+    def __init__(self,out,settings):
+d276 3
+a278 2
+        self.cache=out/'.state'/settings
+        self.cache.mkdir(parents=True,exist_ok=True)
+d281 2
+d296 2
+a297 1
+        write_text(self.cache/(key+'.json'),js(rec))
+d311 2
+a312 1
+    store=Results(out,version)
+d495 4
+d537 2
+a538 1
+                            expected_steps=expected,save_latest=target,save_mean=mean_target)
+d542 1
+a542 1
+                        records[ident]={**base,**rec,'kind':'temporal','id':ident,'run':'paired',
+d547 4
+d573 2
+a574 4
+    csv_table(report/'pairing.csv',pair_rows,('status','reason',*DIMS,'name'))
+    csv_table(report/'issues.csv',issues,('path','key','reason'))
+    flat=[{**{k:v for k,v in r.items() if k not in ('metrics','chart_js','charts','chart_keys')},**r['metrics']} for r in all_records]
+    csv_table(report/'metrics.csv',flat,('kind','run',*DIMS,'name','dtype','shape'))
+d576 12
+a587 9
+    coverage=defaultdict(lambda:Counter(tensors=0,elements=0))
+    for rec in all_records:
+        if rec['kind']=='raw':
+            slot=coverage[tuple(rec.get(d) for d in ('run','step','role','phase','consumer_role','component','dtype','representation'))]
+            slot['tensors']+=1
+            slot['elements']+=int(np.prod(rec['shape'],dtype=object))
+    csv_table(report/'coverage.csv',[{**dict(zip(('run','step','role','phase','consumer_role','component','dtype','representation'),k)),**v}
+            for k,v in coverage.items()],('run','step','role','phase','consumer_role','component','dtype','representation','tensors','elements'))
+    render_dashboard(report,all_records)
+d594 2
+d597 1
+a597 1
+    log(f"{report/'index.html'}  {js(summary)}")

@@ -1,0 +1,9 @@
+d108 1
+a108 1
+def iter_scopes(run_dir, *, charts=False, layers=None, ranks=None, components=None):
+d137 2
+a138 1
+                yield scope, _entries(payload["rows"], report, charts)
+d151 2
+a152 1
+                yield scope, _entries(rows, report, charts)

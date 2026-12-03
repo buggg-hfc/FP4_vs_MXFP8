@@ -1,0 +1,108 @@
+d29 6
+d44 15
+d91 1
+d93 1
+a93 1
+      <label class="band-limit" id="limitLabel" hidden><input type="checkbox" id="limitBands" checked>只看最小两段</label>
+d95 2
+d102 1
+d104 1
+a104 1
+  <section class="tablebox"><h2>图表数据</h2><div id="values" class="tablewrap"></div></section>
+d119 4
+d153 35
+d189 1
+a189 1
+  if (kind==='bands') return bandRows.filter(r=>r.direction===$('direction').value &&
+d204 4
+a207 1
+  setOptions($('direction'), ordered.map(x=>[x,dirNames[x]||x]),directionDefault);
+d209 15
+a223 1
+  const dirs = source.filter(r=>r.direction===$('direction').value);
+d232 1
+a232 1
+  for (const id of ['bandStepLabel','familyLabel','limitLabel','bandNote']) $(id).hidden=!bands;
+d239 1
+a239 1
+  const available=unique(context.flatMap(r=>Object.keys(bands ? r.bands?.[family]?.metrics || {} : r.metrics)))
+d241 7
+a247 2
+  const choices=available.map(k=>[k,keyLabel(k)]);
+  if (bands) setOptions($('metric'),choices,family==='scale'?'segment_abs_mean':'rank_band_mae');
+d249 1
+d285 1
+a285 1
+  const pointsFor = (run,step) => bandLabels ? visible.find(r=>r.run===run)?.bands?.[$('family').value]?.metrics[key]?.[step] :
+d313 4
+a316 1
+  for(const run of runs.filter(k=>active.has(k))) {
+d319 1
+a319 1
+      const val=pointsFor(run,step);
+d324 1
+a324 1
+      c.append(svgElement('title',{},(schemeNames[run]||run)+' · '+(bandLabels?bandLabels[step]:'Step '+step)+' · '+val));marks.push(c);
+d326 1
+a326 1
+    if(d) svg.append(svgElement('path',{d,stroke:colors[run],'stroke-width':2,fill:'none'}),...marks);
+d331 5
+a335 1
+  const width=620, height=335;
+d339 1
+a339 1
+  addText(svg,14,44,[kind==='bands'?'小值分段':kind==='temporal'?'dW 逐坐标累计':'单步算子误差',dirNames[context.direction],boundNames[context.boundary],context.component,kind==='bands'?(context.step==='all'?'合并已采集步':'Step '+context.step):''].filter(Boolean).join(' · '));
+d341 1
+a341 1
+  runs.filter(k=>active.has(k)).forEach((run,i)=>{
+d346 5
+d352 1
+a352 1
+  a.href=url; a.download=[kind,context.direction,context.boundary,context.component,kind==='bands'?[context.step,$('family').value,$('limitBands').checked?'small':'full'].join('_'):pooledSteps()?'all':'steps',key].join('_')+'.svg';
+d357 1
+a357 1
+  const context=visibleContext(), visible=context.filter(r=>active.has(r.run));
+d368 2
+a369 1
+  if (kind==='bands') {drawBands(visible);return;}
+d402 26
+a427 7
+function drawBands(visible) {
+  const family=$('family').value, key=$('metric').value;
+  const cards=$('cards'),area=$('values');cards.replaceChildren();area.replaceChildren();cards.classList.add('single');
+  $('bandNote').textContent=family==='scale'?
+    '各位置按自身参考尺度分段。首段取非零参考值满足 0 < |R|/s < 0.1 的元素，第二段取 0.1 ≤ |R|/s < 0.5。'+
+    's 取该张量有效配对参考值的总体标准差，标准差为零时依次使用 RMS、1。':
+    '各位置先对已采样配对元素按 |R| 升序排序。前两段分别覆盖本张量样本的 0–10%、10–30%，可包含参考值为零的坐标。';
+d429 3
+a431 3
+  if (!key || !withBands.length) {
+    cards.append(get('p',active.size?'所选范围缺少分段图表数据。':'请选择至少一个数值方案。'));
+    return;
+d434 12
+a445 8
+  const indices=shown.map((_,i)=>i),card=get('article'),head=get('div'),button=get('button','导出 SVG');
+  card.className='card';head.className='cardHead';button.className='smallButton';button.type='button';
+  head.append(get('h3',keyLabel(key)),button);card.append(head);
+  const note=keyInfo(key).note;
+  if(note){const p=get('p',note);p.className='note';card.append(p);}
+  const plot=makePlot(key,withBands,indices,shown),host=get('div');host.className='graphic';host.append(plot);card.append(host);
+  button.addEventListener('click',()=>downloadSVG(plot,key,withBands[0]));
+  cards.append(card);
+d447 1
+a447 1
+  for(const h of ['数值方案','采集步','含分段数据的记录 / 总记录',...shown]) heading.append(get('th',h));
+d450 42
+a491 6
+  for(const r of [...withBands].sort((a,b)=>runs.indexOf(a.run)-runs.indexOf(b.run))) {
+    const f=r.bands[family],tr=get('tr');
+    const coverage=f.contributing_records!=null && f.records!=null ? f.contributing_records+' / '+f.records : '—';
+    for(const v of [schemeNames[r.run]||r.run,r.step==='all'?'合并':r.step,coverage]) tr.append(get('td',v));
+    for(const i of indices){const v=f.metrics[key]?.[i],td=get('td',pretty(v));if(Number.isFinite(v))td.title=String(v);tr.append(td);}
+    body.append(tr);
+d502 1
+a502 1
+for(const id of ['direction','boundary','component','stepMode','bandStep','family']) $(id).addEventListener('change',refreshControls);
+d504 1
+a504 1
+$('metric').addEventListener('change',draw);

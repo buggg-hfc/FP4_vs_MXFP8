@@ -1,0 +1,9 @@
+d44 2
+a45 1
+_DIRECTIONS = {"fwd": "Forward · Y", "dgrad": "Input gradient · dX", "wgrad": "Weight gradient · dW"}
+d81 1
+a81 1
+        direction_label = {"fwd":"前向 Y", "dgrad":"输入梯度 dX", "wgrad":"权重梯度 dW"}.get(direction, direction)
+d183 1
+a183 1
+        direction_label = {"fwd":"前向 Y", "dgrad":"输入梯度 dX", "wgrad":"权重梯度 dW"}.get(direction,direction)

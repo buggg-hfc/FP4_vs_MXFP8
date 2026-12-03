@@ -1,0 +1,8 @@
+d8 1
+d44 6
+d53 1
+a53 1
+        with (src / target.name).open(encoding='utf-8-sig', newline='') as f:
+d61 1
+a61 1
+            with (src / target.name).open(encoding='utf-8-sig', newline='') as f:

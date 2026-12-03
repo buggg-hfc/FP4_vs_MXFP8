@@ -1,0 +1,4 @@
+d25 1
+d31 1
+a31 1
+    return math.prod(shape)*dt.itemsize + max(256, header.tell())

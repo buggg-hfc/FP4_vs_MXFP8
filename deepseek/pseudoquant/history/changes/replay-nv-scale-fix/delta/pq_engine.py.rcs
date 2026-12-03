@@ -1,0 +1,60 @@
+d7 2
+d153 24
+d181 4
+a184 1
+    emit(meta,raw_stats(val,**config))
+d187 1
+a187 1
+def _add_pair(emit, base, scheme, part, ref, val, config):
+d189 1
+a189 1
+                dtype=f'{_dtype(ref)}/{_dtype(val)}',
+d192 4
+a195 1
+    emit(meta,sft_pair_stats(ref,val,**config))
+d224 1
+d234 7
+a240 4
+            sref = _open_accumulator(self.stack,self.folder/(ident+'-ref.npy'),shape)
+            sdelta = _open_accumulator(self.stack,self.folder/(ident+'-delta.npy'),shape)
+            sref.fill(0)
+            sdelta.fill(0)
+d246 4
+a249 1
+        summary = _update(ref,val,sref.reshape(-1),sd.reshape(-1),self.cfg['chunk_size'])
+d256 1
+a256 1
+        rows.append((dims,summary.metrics(int(sd.size),len(seen))))
+d271 2
+a272 1
+                    profile = raw_stats(sd,**self.cfg)
+d276 1
+d284 1
+a284 1
+def _reference_step(g, base, step, output, operand_stats, emit, cfg, backend=formats):
+d289 7
+a295 1
+    ref = _native_output(output,backend.reference_gemm(g.left.data,g.right.data))
+d306 1
+a306 1
+def _inspect_operand(view, side, part_pair, meta_base, scheme, step, cfg, emit, track):
+d308 2
+d312 1
+a312 1
+    _add_pair(emit,meta,scheme,'main',view.data,main,cfg)
+d318 2
+a319 2
+        _add_pair(emit,meta,scheme,part,view.data,selected,cfg)
+    track.add(meta,part,view.data,selected)
+d324 4
+d336 7
+d352 1
+a373 1
+    cfg = {k:opts[k] for k in ('chunk_size','sample_size','seed')}
+d379 1
+d387 1
+d397 1
+d403 4
+a406 1
+                    g.raw_reference = _reference_step(g,dims,step,output,opts.get('operand_stats',True),emit,cfg,backend)
+d419 2

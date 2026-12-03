@@ -12,6 +12,12 @@
 | 8 卡 torchrun WorkerFix r2 | [修复包](patches/workerfix_r2/)，用于复现当时的独立启动器。使用该修复时，将其中的 `run_b200_workerfix_r2.sh` 和 `b200_workerfix_r2/` 复制到对应训练工程目录，再执行 `bash run_b200_workerfix_r2.sh imports` |
 | B200/H20 的 CPython 3.10 离线依赖 | [offline](offline/README.md)，保留安装器、固定依赖来源与 SHA-256 清单 |
 
+多个版本通过 Git 相对符号链接共用字节一致的量化、数据准备和诊断模块。依赖本版本启动目录或断点身份的入口保留在各自目录。在 Linux 的完整 Git 检出中可以直接运行。将单个项目复制到离线机时，从仓库根目录执行以下命令展开链接，得到可独立搬移的源码目录。
+
+```bash
+cp -aL olmoe/pretraining/olmoe_native_temporal "/tmp/olmoe_native_temporal-standalone"
+```
+
 从仓库根目录进入 B200 时间累计实验，各参数取决于已配置的 CUDA 环境、训练盘、模型和训练数据。下面只读取帮助并执行不需模型权重的累计回归测试。
 
 ```bash
@@ -37,3 +43,14 @@ python -m unittest discover -s tests -p test_coordinate_bias.py
 | olmoe-ctl.sh、recover_b200_disk.py、plot_b200_all.py | tools/ |
 
 工程保留各自的 LICENSE、NOTICE 与第三方来源。服务器专属用户路径已换成当前环境、用户主目录或相对路径。两个 torchrun 兼容层通过模块搜索路径载入解包后的 typing-extensions 4.15.0 源码和发布元数据。
+
+### 单独传输绘图脚本
+
+在仓库内可直接运行各项目的 `plot_pretrain.py`。单独传到计算节点时，从仓库根目录运行下面的命令生成一个包含绘图代码的文件。目标 Python 环境需安装 `openpyxl`。
+
+```bash
+python3 olmoe/pretraining/tools/export_plotter.py olmoe/pretraining/olmoe_native_temporal /tmp/plot_pretrain.pyz
+python3 /tmp/plot_pretrain.pyz /path/to/diagnostics.xlsx --trajectory shadow --by-module
+```
+
+处理 B200 历史/终点回放的工作簿时，将导出命令中的项目目录换成 `olmoe/pretraining/B200_OLMoE_Metrics_v2`。SFT 的单文件入口仍可直接复制 [plot_olmoe_sft_v2.py](../sft/plotting/plot_olmoe_sft_v2.py)。

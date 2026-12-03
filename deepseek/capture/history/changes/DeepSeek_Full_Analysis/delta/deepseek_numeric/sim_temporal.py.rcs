@@ -1,0 +1,26 @@
+d10 1
+d46 1
+a46 1
+                yield report.parent, row
+d56 1
+a56 1
+                    yield report, {**row, 'temporal_series': row.get('temporal_series') or row['id'],
+d78 1
+a78 1
+    for base, row in _sources(report):
+d82 1
+a82 1
+            yield _profile(base, row, args, quantity, chunk)
+d88 1
+a88 1
+def _profile(base, row, args, quantity, chunk):
+d92 4
+d97 9
+a105 2
+        raise ValueError(f"{row['id']}: the selected series has no saved signed tensor; "
+                         "generate a temporal report with tensor saving enabled")
+a110 4
+    steps = row.get('sampled_steps') or []
+    count = (row.get('metrics') or {}).get('temporal_samples', len(steps))
+    if not isinstance(count, int) or isinstance(count, bool) or count <= 0 or (steps and count != len(steps)):
+        raise ValueError(f"{row['id']}: inconsistent number of accumulated observations")

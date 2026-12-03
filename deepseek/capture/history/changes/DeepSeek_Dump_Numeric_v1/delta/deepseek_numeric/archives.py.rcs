@@ -1,0 +1,38 @@
+d19 1
+d28 3
+a39 1
+_POINTER = b"version https://git-lfs.github.com/spec/v1"
+d347 3
+d365 31
+a395 11
+        bounds, signature = [0], []
+        for path in paths:
+            st = path.stat()
+            if st.st_size <= 1024:
+                with path.open("rb") as f:
+                    if f.read(len(_POINTER)) == _POINTER:
+                        raise ArchiveError(f"Git LFS 指针尚未下载真实内容: {path}")
+            bounds.append(bounds[-1] + st.st_size)
+            signature.extend((path.name, st.st_size, st.st_mtime_ns))
+        op = (lambda p=paths[0]: p.open("rb")) if len(paths) == 1 else (
+            lambda paths=paths, bounds=bounds: _Volumes(paths, bounds))
+d399 6
+d444 1
+a444 8
+        if codec == "zst":
+            try:
+                from zstandard import ZstdDecompressor
+            except ImportError as exc:
+                raise ArchiveError("读取 .tar.zst 需安装 zstandard，或先用 tar --zstd 解出选定文件。") from exc
+            decoder = lambda f: ZstdDecompressor().stream_reader(f, read_across_frames=True)
+        else:
+            decoder = bz2.BZ2File if codec == "bz2" else lzma.LZMAFile
+d569 9
+a577 2
+    library = find_library("zstd")
+    if not library:
+d580 1
+a580 1
+        except ImportError as exc:
+a582 1
+    lib = ctypes.CDLL(library)

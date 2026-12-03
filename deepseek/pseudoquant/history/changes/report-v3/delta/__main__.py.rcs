@@ -1,0 +1,42 @@
+d15 5
+a19 1
+from overall_bands import Bands, BAND_DEFINITIONS
+d97 1
+a97 1
+    dimensions = ['run','direction','included_directions','boundary','component','step','family','band','records','contributing_records']
+d108 1
+a108 1
+                                         contributing_records=result['contributing_records'], **values))
+d111 6
+a116 2
+    combined = defaultdict(Bands)
+    sources = defaultdict(set)
+d118 10
+a127 12
+    def row(scheme, direction, included, boundary, component, step, accumulator):
+        return dict(run=scheme,direction=direction,included_directions=included,boundary=boundary,
+                    component=component,step=step,bands=accumulator.finish())
+    for (scheme,direction,boundary,component,step),acc in groups.items():
+        rows.append(row(scheme,direction,direction,boundary,component,step,acc))
+        key = (scheme,boundary,component,step)
+        combined[key].merge(acc)
+        sources[key].add(direction)
+    for key,acc in combined.items():
+        scheme,boundary,component,step = key
+        used = ','.join(d for d in ('fwd','dgrad','wgrad') if d in sources[key])
+        rows.append(row(scheme,'all',used,boundary,component,step,acc))
+d143 7
+a149 1
+    band_groups = defaultdict(Bands)
+d156 5
+a160 1
+    for scope, items in iter_scopes(args.run, charts=not args.no_kl, layers=layers, ranks=ranks, components=components):
+d168 4
+a171 4
+                    if not args.no_kl:
+                        position = (record['run'],record['direction'],record['boundary'],group)
+                        for step in (record['step'],'all'):
+                            band_groups[position+(step,)].add(charts)
+d192 1
+d218 2
+d229 1

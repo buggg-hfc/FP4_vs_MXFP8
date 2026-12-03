@@ -1,0 +1,31 @@
+d18 1
+a18 1
+TAGS = ('kind', 'run', 'role', 'direction', 'boundary', 'step', 'component', 'sampled_steps')
+d93 1
+a93 1
+    dimensions = ['run','direction','boundary','component','step','family','band','records','contributing_records']
+d98 1
+a98 1
+            meta = {key:row[key] for key in ('run','direction','boundary','component','step')}
+d106 24
+d160 1
+a160 1
+        for record in reducer.finish():
+d163 1
+a163 1
+        for record in reducer.finish():
+d175 3
+a177 3
+    bands = [dict(run=scheme,direction=direction,boundary=boundary,component=group,
+                  step=step,bands=accumulator.finish())
+             for (scheme,direction,boundary,group,step),accumulator in band_groups.items()]
+d186 4
+a189 4
+        with (work/'overall.csv').open('w',encoding='utf-8-sig',newline='') as stream:
+            writer=csv.DictWriter(stream,fieldnames=list(dict.fromkeys([*TAGS,'scopes',*keys])),extrasaction='ignore')
+            writer.writeheader()
+            writer.writerows(flat)
+d192 1
+a192 1
+        for name in ('overall.csv','small_values.csv','index.html'):
+d195 6

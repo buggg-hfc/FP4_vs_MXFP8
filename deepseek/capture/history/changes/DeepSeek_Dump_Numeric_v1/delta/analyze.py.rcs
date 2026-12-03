@@ -1,0 +1,20 @@
+d24 1
+a24 1
+        for opt in ('steps','ranks','layers','components','roles','experts','microbatches','runs'):
+d26 1
+d33 1
+a33 1
+        p.add_argument('--temporal-cache-gib',type=float,default=16,help='可选 dW 跨步输入缓存的单独预算（GiB）')
+d38 5
+a42 3
+        p.add_argument('--temporal',action='store_true',help='对已有的 dW 配对按位置跨采样步累计')
+        p.add_argument('--expected-steps',default='1,15,30',help='可选 dW 累计中预计采样的步编号')
+        p.add_argument('--keep-latest',action='store_true',help='保存每个 dW 坐标序列的最终 FP64 累计张量')
+d60 2
+a61 2
+            if args.keep_latest and not args.temporal:
+                parser.error('--keep-latest 需要 --temporal')
+d69 9
+a77 2
+            args.expected=sorted(set(int(s.strip()) for s in args.expected_steps.split(',') if s.strip()))
+        idx=inventory(root,out,work,args.refresh_inventory)

@@ -1,0 +1,53 @@
+a7 1
+import math
+d13 2
+a14 2
+    _RANK_EDGES, _SIGN_LABELS, _SIGN_NAMES, _chart, _kl, _pairs, _sample_indices,
+    _sft_delta, _ulp_error, _valid_sft_pairs, pair_stats,
+a15 1
+from deepseek_numeric.rawstats import _storage
+a32 34
+def _sample_finite(ref, est, count, chunk_size, sample_size, seed):
+    n = min(sample_size, count)
+    if not n:
+        return np.empty((0, 2), dtype=np.float64)
+    selected = _sample_indices(count, sample_size, seed)
+    if count == math.prod(ref.shape):
+        # Read only sampled values. Select logical coordinates even for a
+        # transposed matrix, without a materialized contiguous full copy.
+        def gather(t):
+            storage, encoding = _storage(t)
+            a = storage.ravel() if selected is None else storage.flat[selected]
+            if isinstance(encoding, str):
+                a = (a.astype(np.uint32) << 16).view(np.float32)
+            elif encoding is not None:
+                a = encoding[a]
+            return a.astype(np.float32, copy=False)
+        return np.column_stack((gather(ref), gather(est))).astype(np.float64)
+    # pair_stats samples uniformly in the order of finite pairs even if some
+    # coordinates were masked. Use the same indexing when reconstructing bands.
+    sample = np.empty((n, 2), dtype=np.float64)
+    offset = 0
+    for a, b in _pairs(ref, est, chunk_size):
+        r, e, _ = _valid_sft_pairs(a, b)
+        end = offset + len(r)
+        if selected is None:
+            sample[offset:end, 0], sample[offset:end, 1] = r, e
+        else:
+            lo, hi = np.searchsorted(selected, (offset, end))
+            local = selected[lo:hi] - offset
+            sample[lo:hi, 0], sample[lo:hi, 1] = r[local], e[local]
+        offset = end
+    return sample
+
+
+d73 7
+a79 2
+    result = pair_stats(ref, candidate, chunk_size=chunk_size, sample_size=sample_size,
+                        seed=seed, logits=logits)
+d92 6
+a97 1
+    sample = _sample_finite(ref, candidate, n, chunk_size, sample_size, seed)
+d101 4
+a108 1
+    return result

@@ -1,0 +1,6 @@
+d508 1
+a508 1
+                target=dest/'signed_sum.npy'
+d532 1
+a532 1
+                           'latest_file':str(target.relative_to(out)),

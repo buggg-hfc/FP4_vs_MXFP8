@@ -1,0 +1,37 @@
+d48 8
+d383 3
+d394 2
+d409 1
+d467 1
+a467 1
+            if pending:
+d471 10
+a480 2
+        if args.validate_only:
+            scope = min(scopes,key=lambda s:(s[2]!='attn.wq_a','expert' in s[2]))
+d488 4
+a491 11
+            progress('success','数值验证通过',sample_scope=scope_name(scope))
+            print(f'数值验证通过，详见 {args.out/"gpu_capture_validation.json"}',flush=True)
+            return 0
+        if args.reuse_from is not None:
+            from pq_reuse import reuse_completed
+            progress('running','导入旧版已完成位置')
+            imported=reuse_completed(args.reuse_from,args.out,config,signature,scopes)
+            complete.update(s for s in pending if is_commit(args.out,s,signature))
+            seen.update(complete)
+            pending=[s for s in pending if s not in complete]
+            print(f'本次导入 {imported} 个旧位置；此前完整的数值统计随任务保留。', flush=True)
+d519 6
+a524 2
+                        staged=stage_selected(source,work,group,steps,report=scan_progress)
+                        if cuda and not checked_capture:
+d527 2
+a528 1
+                            validate_capture(args,staged,steps,signature)
+d589 2
+d617 2
+a618 2
+    if args.device=='cpu' and (args.gpus is not None or args.validate_only):
+        p.error('--gpus 和 --validate-only 需要 --device cuda')
+d630 4

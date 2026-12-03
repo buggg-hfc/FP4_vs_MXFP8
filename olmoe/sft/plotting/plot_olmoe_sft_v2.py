@@ -16,6 +16,36 @@ from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
 DEFAULT_XLSX = Path("diagnostics.xlsx")
+
+
+_ERROR_METRICS = ("ULP均值", "相对绝对误差均值", "绝对误差均值", "方差留存率")
+
+
+class WorkbookProfile:
+    """Workbook schema and display labels specific to an experiment."""
+
+    def __init__(self, *, pretraining=False, coordinate_labels=False):
+        self.title = "OLMoE 预训练指标图册" if pretraining else "OLMoE SFT 指标图册"
+        self.schedule_title = "整模型 · 学习率与训练 token" if pretraining else "整模型 · 学习率与监督 token"
+        self.default_workbook = None if pretraining else DEFAULT_XLSX
+        self.coordinate_labels = coordinate_labels
+        self.bias_sheet = "SFT坐标偏差_累积" if coordinate_labels else "偏差_累积"
+        self.step_metric = "本步采样坐标平均Δ" if coordinate_labels else "逐步E[Δ]"
+        self.error_metrics = (*_ERROR_METRICS, self.step_metric)
+        self.prefix_metric = "跨步采样坐标平均Δ" if coordinate_labels else "累计E[Δ]"
+        self.bias_title = "SFT 跨步采样坐标平均Δ" if coordinate_labels else "累计有符号偏差"
+        self.prefix_label = "跨步采样坐标平均Δ" if coordinate_labels else "累计 E[Δ]"
+        self.bias_label = "采样坐标平均Δ" if coordinate_labels else "有符号偏差"
+
+    def header(self, columns):
+        if self.coordinate_labels:
+            aliases = {"逐步E[Δ]": self.step_metric, "累计E[Δ]": self.prefix_metric}
+            return tuple(aliases.get(column, column) for column in columns)
+        return columns
+
+
+SFT = WorkbookProfile()
+
 PROJECTIONS = ("q_proj", "k_proj", "v_proj", "o_proj", "up_proj", "gate_proj", "down_proj")
 DIRECTION_MAP = {"fwd": "前向", "dx": "反向dX", "dw": "反向dW"}
 FORMAT_NAMES = {"bf16": "BF16", "mxfp8_train": "MXFP8", "hif4_thr_3mm": "HiF4 3MM",
@@ -55,8 +85,8 @@ class Chart:
         points[step] = value
 
 class SeedData:
-    def __init__(self, args):
-        self.detail = DetailPlots(args)
+    def __init__(self, args, *, profile=SFT):
+        self.detail = DetailPlots(args, profile=profile)
         self.browser = DetailBrowserData()
         self.charts = {}
         self.operator_runs = set()
@@ -73,7 +103,7 @@ class SeedData:
         chart.put(panel, series, step, value)
 
 # Workbook v2 uses two different sheets for the overall and per-direction GEMM rows.
-_STD_ERRORS = ("ULP均值", "相对绝对误差均值", "绝对误差均值", "方差留存率", "逐步E[Δ]")
+_STD_ERRORS = SFT.error_metrics
 _STD_SIGNS = ("同号缩小率", "同号相等率", "同号放大率", "清零率", "翻号率")
 _STD_DIRECTIONS = {"前向": "fwd", "反向dX": "dx", "反向dW": "dw"}
 _STD_VALIDATION_NOTE = "模型级指标取自各格式自己的训练或验证记录；验证曲线仅含训推同格式的观测。"
@@ -82,7 +112,7 @@ _STD_SIGN_NOTE = "五类互斥；百分比的分母为该组 BF16 非零参考�
 _STD_BAND_NOTE = "每个局部 GEMM 的采样坐标按 BF16 参考绝对值分段；同一幅值段按入样坐标汇总。"
 
 
-def standard_row(sheet, r, run, step, args, add):
+def standard_row(sheet, r, run, step, args, add, *, profile=SFT):
     """Pass the workbook's aggregated rows straight through at exactly one scope."""
     def emit(chart, title, metrics, note="", percent=False):
         for metric in metrics:
@@ -98,7 +128,7 @@ def standard_row(sheet, r, run, step, args, add):
         if sheet == "训练_逐步":
             emit("train_loss", "整模型 · 训练损失", ("训练CE", "训练PPL", "训练总损失"), _STD_VALIDATION_NOTE)
             emit("train_router", "整模型 · 路由损失", ("路由辅助损失", "路由Z损失"))
-            emit("train_schedule", "整模型 · 学习率与监督 token", ("学习率", "本步token", "累计训练token", "token每秒"))
+            emit("train_schedule", profile.schedule_title, ("学习率", "本步token", "累计训练token", "token每秒"))
         elif sheet == "验证_逐步":
             if r["训练格式"] == r["推理格式"]:
                 emit("validation", "整模型 · 验证曲线", ("验证CE", "验证PPL"), _STD_VALIDATION_NOTE)
@@ -111,7 +141,7 @@ def standard_row(sheet, r, run, step, args, add):
                 emit(f"weight_kl_{family}", f"{family} · 权重直方图 KL", ("权重直方图KL",), kl_note)
         return
 
-    if sheet not in ("误差_逐步", "符号_逐步", "GEMM分类_逐步", "小值分段_逐步", "偏差_累积"):
+    if sheet not in ("误差_逐步", "符号_逐步", "GEMM分类_逐步", "小值分段_逐步", profile.bias_sheet):
         return
     if args.layer is not None or args.expert is not None:
         # Legacy operator metrics pool layers and experts irreversibly.
@@ -134,15 +164,15 @@ def standard_row(sheet, r, run, step, args, add):
     key = family_id if not suffix else f"{family_id}_{suffix}"
 
     if sheet in ("误差_逐步", "GEMM分类_逐步"):
-        emit(f"errors_{key}", f"{desc} · 逐步算子误差", _STD_ERRORS, _STD_OPERATOR_NOTE)
+        emit(f"errors_{key}", f"{desc} · 逐步算子误差", profile.error_metrics, _STD_OPERATOR_NOTE)
     if sheet in ("符号_逐步", "GEMM分类_逐步"):
         emit(f"signs_{key}", f"{desc} · 逐步符号分类", _STD_SIGNS, _STD_SIGN_NOTE, percent=True)
 
-    if sheet not in ("小值分段_逐步", "偏差_累积"):
+    if sheet not in ("小值分段_逐步", profile.bias_sheet):
         return
     band = r["幅值百分位"]
-    if sheet == "偏差_累积" and band == "全部":
-        add(f"bias_prefix_{family_id}", f"{selected} · 累计有符号偏差", direction, run, step, r.get("累计E[Δ]"),
+    if sheet == profile.bias_sheet and band == "全部":
+        add(f"bias_prefix_{family_id}", f"{selected} · {profile.bias_title}", direction, run, step, r.get(profile.prefix_metric),
             note="各采样步有符号误差和除以累计入样坐标数，按总体或所选投影与方向展示。")
         return
     # Default small-value panels use the workbook's joint forward/dX rows. A
@@ -150,11 +180,11 @@ def standard_row(sheet, r, run, step, args, add):
     if args.direction is None and direction != "前向+dX":
         return
     if sheet == "小值分段_逐步":
-        for metric, slug in (("绝对误差均值", "mae"), ("逐步E[Δ]", "signed")):
+        for metric, slug in (("绝对误差均值", "mae"), (profile.step_metric, "signed")):
             add(f"small_{slug}_{family_id}", f"{selected} · {direction} 分段{metric}", band, run, step, r.get(metric),
                 note=_STD_BAND_NOTE)
     else:
-        add(f"small_prefix_{family_id}", f"{selected} · {direction} 分段累计 E[Δ]", band, run, step, r.get("累计E[Δ]"),
+        add(f"small_prefix_{family_id}", f"{selected} · {direction} 分段{profile.prefix_label}", band, run, step, r.get(profile.prefix_metric),
             note=_STD_BAND_NOTE + " 跨步按累计坐标数加权。")
 
 
@@ -202,8 +232,9 @@ class DetailPlots:
     bands = ("全部", "0-10%", "10-30%", "30-50%", "50-70%", "70-100%")
     directions = ("前向", "反向dX", "反向dW")
 
-    def __init__(self, args):
+    def __init__(self, args, *, profile=SFT):
         self.args = args
+        self.profile = profile
         # The key includes the run so own-trajectory and shadow points stay independent.
         self.dw = defaultdict(lambda: [_DetailSum(), 0])
         self.tensors = defaultdict(lambda: defaultdict(_DetailMeans))
@@ -270,7 +301,7 @@ class DetailPlots:
             note = "按局部参考 |dW| 的入样坐标分位分段。均值为有符号误差和除以坐标数。"
             if cumulative:
                 note += "每个更新步展示截至该步的累计值。"
-            add(f"dw_{mode}_{scope}", f"dW 分段有符号偏差（{mode}） · {scope}{suffix}",
+            add(f"dw_{mode}_{scope}", f"dW 分段{self.profile.bias_label}（{mode}） · {scope}{suffix}",
                 band, run, step, value, note=note)
 
         def tensor_key(item):
@@ -305,7 +336,7 @@ def svg_line(x1, y1, x2, y2, color, width=1):
     return (f'<line x1="{x1:.2f}" y1="{y1:.2f}" x2="{x2:.2f}" y2="{y2:.2f}" '
             f'stroke="{color}" stroke-width="{width}" />')
 
-def render(chart, seed, context):
+def render(chart, seed, context, *, profile=SFT):
     active = {p: runs for p, runs in chart.panels.items()
               if any(v is not None for points in runs.values() for v in points.values())}
     if not active:
@@ -330,7 +361,7 @@ def render(chart, seed, context):
            f'<rect width="{width}" height="{height}" fill="white"/>',
            '<g font-family="Noto Sans CJK SC,Microsoft YaHei,PingFang SC,Arial,sans-serif">',
            svg_text(28, 39, chart.title, size=24, bold=True),
-           svg_text(28, 66, f"种子 {seed}　{context}", size=14, color="#546477")]
+           svg_text(28, 66, context if seed is None and profile.coordinate_labels else f"种子 {seed}　{context}", size=14, color="#546477")]
     for i, run in enumerate(runs):
         x, y = 28 + 272 * (i % 4), 91 + 28 * (i // 4)
         doc += [svg_line(x, y - 4, x + 22, y - 4, colors[run], 3),
@@ -894,15 +925,15 @@ refresh();
 
 """
 
-def gallery_entry(key, chart, seed, context, stem, args):
+def gallery_entry(key, chart, seed, context, stem, args, *, profile=SFT):
     """Attach workbook dimensions to a card; pass detailed statistics by reference."""
     categories = (
-        ("dw_", "dW 分段有符号偏差"), ("alpha_", "信号保留系数 α"), ("orth_", "正交相对 L2"),
+        ("dw_", "dW 分段" + profile.bias_label), ("alpha_", "信号保留系数 α"), ("orth_", "正交相对 L2"),
         ("train_loss", "训练损失"), ("train_router","路由损失"), ("train_schedule","训练进度"),
         ("validation","验证 CE / PPL"), ("model_kl","模型 KL"), ("weight_kl_","权重直方图 KL"),
         ("errors_", "逐步算子误差"), ("signs_", "符号五分类"),
-        ("bias_prefix_", "累计 E[Δ]"), ("small_mae_", "小值分段绝对误差"),
-        ("small_signed_", "小值分段有符号偏差"), ("small_prefix_", "小值分段累计 E[Δ]"),
+        ("bias_prefix_", profile.bias_title if profile.coordinate_labels else profile.prefix_label), ("small_mae_", "小值分段绝对误差"),
+        ("small_signed_", "小值分段" + profile.bias_label), ("small_prefix_", "小值分段" + profile.prefix_label),
     )
     prefix, kind = next((p, name) for p, name in categories if key.startswith(p))
     module = next((p for p in PROJECTIONS if p in key), "总体")
@@ -938,7 +969,7 @@ def gallery_entry(key, chart, seed, context, stem, args):
                 detail=detail, metrics=list(panels), panels=None if detail else panels, note=chart.note, ref=ref)
 
 
-def write_dashboard(path, charts, data, args):
+def write_dashboard(path, charts, data, args, *, profile=SFT):
     filters = (("kind","指标"),("context","轨迹"),("module","投影"),("direction","GEMM 方向"),
                ("layer","层号"),("expert","专家号"),("seed","种子"))
     fixed = {field: "" if getattr(args, field) is None else str(getattr(args, field)) for field in ("layer","expert")}
@@ -947,7 +978,7 @@ def write_dashboard(path, charts, data, args):
     # Workbook labels may contain arbitrary text; never interpolate it as executable JS or HTML.
     encoded = json.dumps(model,ensure_ascii=False,separators=(",",":"),allow_nan=False).replace("<","\\u003c")
     with path.open("w",encoding="utf-8") as page:
-        page.write(HTML_HEAD)
+        page.write(HTML_HEAD.replace(SFT.title, profile.title))
         page.write('<label>搜索<input id="search" type="search" placeholder="例如 down_proj dW"></label>')
         for key,name in filters:
             page.write(f'<label>{name}<select name="{key}"><option value="">全部</option></select></label>')
@@ -962,7 +993,7 @@ def write_dashboard(path, charts, data, args):
         page.write(encoded)
         page.write('</script><script>\n'+DETAIL_JS+'\n'+PLOT_JS+'\n'+APP_JS+'\n</script></body></html>')
 
-def read_data(path, args):
+def read_data(path, args, *, profile=SFT):
     from openpyxl import load_workbook
     book = load_workbook(path, read_only=True, data_only=True)
     data = {}
@@ -971,14 +1002,16 @@ def read_data(path, args):
     try:
         for tab in book.worksheets:
             sheet = re.sub(r"_\d+$", "", tab.title)
-            if sheet not in (BASE_SHEETS | DETAIL_SHEETS):
+            if sheet == "偏差_累积":
+                sheet = profile.bias_sheet
+            if sheet not in (BASE_SHEETS | DETAIL_SHEETS | {profile.bias_sheet}):
                 continue
             if (args.expert is not None or args.layer is not None) and sheet not in DETAIL_SHEETS:
                 continue
             if focus and sheet in TASK_SHEETS:
                 continue
             rows = tab.values
-            header = next(rows, ())
+            header = profile.header(next(rows, ()))
             if not {"运行", "种子", "训练格式", "更新步"} <= set(header):
                 raise ValueError(f"工作表 {tab.title} 缺少 v2 的运行标识列")
             known.add(sheet)
@@ -992,7 +1025,7 @@ def read_data(path, args):
                 if args.seed is not None and args.seed != seed:
                     continue
                 if seed not in data:
-                    data[seed] = SeedData(args)
+                    data[seed] = SeedData(args, profile=profile)
                 state = data[seed]
                 is_shadow = "/shadow/" in run
                 if sheet not in TASK_SHEETS and is_shadow != (args.trajectory == "shadow"):
@@ -1005,7 +1038,7 @@ def read_data(path, args):
                     else:
                         if sheet not in TASK_SHEETS:
                             state.operator_runs.add(run)
-                        standard_row(sheet, r, run, step, args, state.add)
+                        standard_row(sheet, r, run, step, args, state.add, profile=profile)
                 except (KeyError, TypeError, ValueError) as err:
                     raise ValueError(f"{tab.title} 第 {i} 行：{err}") from err
     finally:
@@ -1049,7 +1082,7 @@ def png_writer():
     return convert
 
 
-def write_gallery(root, data, args):
+def write_gallery(root, data, args, *, profile=SFT):
     root.mkdir(parents=True, exist_ok=True)
     imgdir = root / "svg"
     imgdir.mkdir(exist_ok=True)
@@ -1062,7 +1095,7 @@ def write_gallery(root, data, args):
             task = key.startswith(("train_", "validation", "model_kl", "weight_kl_"))
             context = ("各格式独立训练的模型" if task else "BF16 主轨迹 · 共同输入回放"
                        if args.trajectory == "shadow" else "各格式自身训练轨迹 · 局部同输入 BF16 参考")
-            svg = render(chart, seed, context)
+            svg = render(chart, seed, context, profile=profile)
             if svg is None:
                 continue
             stem = re.sub(r"[^\w-]+", "_", f"seed{seed}_{key}")
@@ -1070,16 +1103,20 @@ def write_gallery(root, data, args):
             path.write_text(svg, encoding="utf-8")
             if convert:
                 convert(path, root / "png" / (stem + ".png"))
-            entries.append(gallery_entry(key, chart, seed, context, stem, args))
+            entries.append(gallery_entry(key, chart, seed, context, stem, args, profile=profile))
     count = len(entries)
     if not count:
         raise ValueError("所选种子、层、专家、方向或轨迹没有有效数据。请核对“运行覆盖”及筛选条件。")
-    write_dashboard(root / "index.html", entries, data, args)
+    write_dashboard(root / "index.html", entries, data, args, profile=profile)
     return count
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("workbook", nargs="?", type=Path, default=DEFAULT_XLSX, help=f"正式工作簿，默认 {DEFAULT_XLSX}")
+def main(*, profile=SFT, description=__doc__):
+    parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
+    if profile.default_workbook is None:
+        parser.add_argument("workbook", type=Path, help="B200 预训练或终点回放的 diagnostics.xlsx")
+    else:
+        parser.add_argument("workbook", nargs="?", type=Path, default=profile.default_workbook,
+                            help=f"正式工作簿，默认 {profile.default_workbook}")
     parser.add_argument("--out", type=Path, help="输出目录；默认在工作簿旁按筛选条件命名")
     parser.add_argument("--png", action="store_true", help="额外批量生成双倍分辨率的 PNG，可用 CairoSVG、rsvg-convert 或 Inkscape")
     parser.add_argument("--trajectory", choices=("shadow", "own"), default="shadow",
@@ -1115,10 +1152,11 @@ def main():
         args.direction = DIRECTION_MAP[args.direction]
     root = args.out or args.workbook.parent / "_".join(parts)
     try:
-        groups = read_data(args.workbook, args)
-        count = write_gallery(root, groups, args)
+        groups = read_data(args.workbook, args, profile=profile)
+        count = write_gallery(root, groups, args, profile=profile)
     except ModuleNotFoundError as err:
-        raise SystemExit(f"缺少依赖 {err.name}，请使用装有 openpyxl 的 wgbias 环境运行") from err
+        environment = "训练环境" if profile.coordinate_labels else " wgbias 环境"
+        raise SystemExit(f"缺少依赖 {err.name}，请使用装有 openpyxl 的{environment}运行") from err
     except (ValueError, OSError, subprocess.CalledProcessError) as err:
         raise SystemExit(str(err)) from err
     print(f"已生成 {count} 张 SVG：{(root / 'svg').resolve()}\n离线图册：{(root / 'index.html').resolve()}")

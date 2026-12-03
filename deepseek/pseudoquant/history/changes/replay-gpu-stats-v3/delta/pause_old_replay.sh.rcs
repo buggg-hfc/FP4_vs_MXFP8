@@ -1,0 +1,23 @@
+d9 1
+d64 1
+a64 4
+        # A pidfd identifies this particular process even if its numeric PID is reused.
+        if not hasattr(os,'pidfd_open') or not hasattr(signal,'pidfd_send_signal'):
+            raise ValueError('暂停工具需要 Linux pidfd 和 Python 3.9 或以上版本')
+        handle = os.pidfd_open(pid)
+d66 21
+a86 9
+        executable = (proc/'exe').resolve(strict=True).name
+        argv = (proc/'cmdline').read_bytes().split(b'\0')[1:]
+        while argv and re.fullmatch(br'-[BEIOPbsSuvx]+', argv[0]):
+            argv.pop(0)
+        if argv[:1] == [b'--']:
+            argv.pop(0)
+        if (not re.fullmatch(r'python(?:\d+(?:\.\d+)*)?[dt]?', executable) or
+                not argv or os.path.basename(argv[0]) != b'run_pseudoquant.py'):
+            raise ValueError(f'独占锁进程 PID {pid} 的命令与回放主程序不匹配')
+d90 26
+a115 3
+        if owner() != pid:
+            raise ValueError(f'{path} 的持有者发生变化')
+        signal.pidfd_send_signal(handle, signal.SIGTERM)

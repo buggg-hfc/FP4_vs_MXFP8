@@ -1,0 +1,35 @@
+d76 1
+a76 1
+def finished(out, signature):
+d80 3
+a82 3
+        if (stamp.get('signature') != signature or
+                any(not (report / n).is_file() for n in ('index.html','pairing.csv','coverage.csv','issues.csv',
+                                                        'metrics.csv','summary.json','records.jsonl'))):
+d107 1
+a107 1
+def analyze_layer(layer, staged, output, work, contract, source_id, keep_sums, positions):
+d123 1
+a123 1
+                               progress_every=10, chunk_size=262144, sample_size=131072, seed=42)
+d131 7
+a137 5
+            for filename, fields in [('metrics.csv',('kind','run','role')), ('pairing.csv',('status','reason')),
+                                     ('coverage.csv',('run','role','elements','tensors'))]:
+                csv_table(report/filename, [], fields)
+            csv_table(report/'issues.csv', idx['issues'], ('path','reason'))
+            render_dashboard(report, [])
+d191 2
+d200 3
+d215 1
+a215 1
+        if finished(layer_dir(layer),source_id):
+d222 1
+a222 1
+                           args.keep_operand_sums,args.temporal_positions)
+d225 17
+d244 7
+a250 3
+    rc_dw = bulk_dw.main(['--root',str(args.root),'--out',str(args.out/'dw_all'),
+                          '--work-dir',str(args.work_dir),'--layers-per-batch',str(args.layers_per_batch)],
+                         on_stage=visit,skip_stage=skip_layer)

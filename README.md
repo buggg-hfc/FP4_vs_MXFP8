@@ -27,6 +27,17 @@ python3 deepseek/pseudoquant/export_grouped.py --run "$RUN"
 
 结果写入 `$RUN/report/grouped_Y_dW_dY/`。`metrics.csv` 汇总所有组件，`bands.csv` 给出按参考尺度与幅值排名划分的误差，`dW_temporal.csv` 保留 dW 的逐坐标时间累计。dY 是反向传播的上游梯度，记录按计算 dX 和 dW 时的两种使用方式区分。
 
+## 将一个实验单独带到服务器
+
+在支持符号链接的完整 Git 工作树中，可以直接使用上面的原有入口。若只部署其中一个实验，或 Windows 检出时未启用符号链接，可在仓库根目录执行以下命令。导出器从当前提交读取源码，把所有共享文件展开为普通文件，并在支持 Unix 权限的文件系统上保留脚本的可执行位。目标目录需要尚不存在。
+
+```bash
+python3 tools/export_source.py deepseek/pseudoquant ../deepseek-pseudoquant-standalone
+python3 tools/export_source.py olmoe/sft/metrics_v2 ../olmoe-sft-standalone
+```
+
+可以用 `--revision <提交或标签>` 指定版本。DeepSeek 历史发行包也可从导出的项目离线还原，版本名和命令见对应的采集与回放说明。
+
 ## 选择参考口径
 
 - **训练与 SFT** 的学习曲线、验证 CE/PPL、固定输入的算子误差和下游正确率各有独立入口。同一格式在自身训练轨迹上的指标与 BF16 轨迹上的影子回放回答不同的问题。对比时应对齐 checkpoint、采样步、层、专家和参考精度。

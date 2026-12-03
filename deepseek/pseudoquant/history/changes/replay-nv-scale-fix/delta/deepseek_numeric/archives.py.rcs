@@ -1,0 +1,15 @@
+d641 18
+a658 1
+def _stream_scan(name, op, size, signature, work_dir, select, headers_only, depth=0):
+d687 2
+a688 1
+        with closing(_decompress_stream(raw, codec)) as dec, tarfile.open(
+d723 1
+a723 1
+def stream_groups(root, *, work_dir=None, path_filter=None, headers_only=False):
+d729 3
+a731 1
+    during that pass. path_filter receives the full logical leaf path.
+d740 2
+a741 1
+                for member in _stream_scan(name, op, size, signature, work_dir, path_filter, headers_only):

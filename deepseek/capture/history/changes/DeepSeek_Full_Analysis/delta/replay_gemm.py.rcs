@@ -1,0 +1,60 @@
+d269 7
+a275 2
+    sum_path=args.out/'dW_signed_sum.npy'
+    mean_path=args.out/'dW_signed_mean.npy'
+d277 1
+a277 1
+                         save_latest=sum_path,save_mean=mean_path if getattr(args,'save_temporal_mean',False) else None)
+d281 2
+d285 23
+a307 3
+            'prefixes':[{k:v for k,v in item.items() if k!='charts'} for item in stats],
+            'sum_file':sum_path.name if stats else None,
+            'mean_file':mean_path.name if stats and getattr(args,'save_temporal_mean',False) else None}
+d311 6
+d322 1
+a322 1
+    audit={step:{} for step in steps}
+d328 1
+a328 1
+        paths,geometry={},{}
+d337 1
+a337 3
+                dst=Path(temp)/f'{step}-{run}-{direction}.npy'
+                np.save(dst,arr,allow_pickle=False)
+                paths[key],geometry[key]=dst,detail
+d346 20
+d367 3
+a369 24
+        for step in steps:
+            for direction in DIRECTIONS:
+                keys=[(step,run,direction) for run in RUNS]
+                if all(key in paths for key in keys):
+                    ok,reason=comparable(*(geometry[key] for key in keys),args,policy,direction)
+                else:
+                    ok,reason=False,'该方向缺少某一运行的有效回放'
+                audit[step][direction]={'status':'paired' if ok else 'skipped','reason':reason}
+                if direction=='dW' and all(key in paths for key in keys):
+                    lhs,rhs=(geometry[key] for key in keys)
+                    left,right=lhs['identity_evidence'],rhs['identity_evidence']
+                    shared=left.keys() & right.keys()
+                    audit[step][direction].update(
+                        comparison=getattr(args,'dw_comparison','matched-rows'),
+                        token_reduction_counts={run:geometry[key]['reduction_size'] for run,key in zip(RUNS,keys)},
+                        matching_row_evidence=sorted(k for k in shared if left[k]==right[k]),
+                        conflicting_row_evidence=sorted(k for k in shared if left[k]!=right[k]))
+                if ok:
+                    ref,est=(np.load(paths[key],mmap_mode='r') for key in keys)
+                    rows.append({**output_row(dict(identity,step=step),direction),
+                        'id':digest('derived',direction,identity,step,'pair'),'kind':'pair','run':'paired',
+                        'shape':list(ref.shape),'alignment':reason,'comparison':audit[step][direction].get('comparison','matched-rows'),
+                        **pair_stats(ref,est,**settings)})
+                    del ref,est
+d371 4
+d381 3
+a383 1
+            'temporal':time_report,'issues':issues,'records':[{k:v for k,v in r.items() if k!='charts'} for r in rows]}
+d395 2
+d426 2
+a427 1
+    cli.add_argument('--temporal',action='store_true',help='保存已对齐 dW 的逐元素有符号累计和与均值')

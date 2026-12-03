@@ -1,0 +1,27 @@
+d34 1
+a34 1
+GPU 模式把 BF16 捕获提升为 FP32，用 FP32 重构低精度主项和残差。在配方要求 BF16 舍入的边界，用 FP32 位模式实现最近偶数舍入。参考 GEMM、方案 GEMM 和三项乘积的相加使用 FP32。报告统计和逐参数坐标的 FP64 时间累加在主机完成。每个工作进程绑定一张卡，各卡可以同时处理不同的层、rank 或组件。输入 rank 是采集端的 rank，与运行时卡号独立。
+d40 3
+a42 3
+mkdir -p pq_gpu_release
+unzip -oq DeepSeek_BF16_PseudoQuant.zip -d pq_gpu_release
+cd pq_gpu_release/DeepSeek_BF16_PseudoQuant
+d50 1
+a50 1
+CHECK=/data/lz/jia_austin_data/deepseek_gpu_check
+d63 15
+a77 1
+如果旧版在 8 张 V100 的 `nvint4_dy_ts_ue5m3_3mm/fwd/step=1/whole/operand0.0` 上报告 30 个位差，首个为 `(11,16)`，请重新解压本包。GPU 上的 NVINT4/NVFP4 分组和 dY 张量尺度均使用同设备 FP32 张量作除数，以与 CPU 的直接除法对齐。单张卡可先运行 `python3 verify_gpu.py --gpus 0 --profile sft-v2 --carrier fp32`，这项固定输入检查可以独立于分卷运行。本版每卡固定输入验收共 275 项，包含触发上述差异的 UE5M3 舍入中点、两种 dY 张量尺度和 NVFP4 的分组尺度。真实采集的数值验收仍通过上面的 `--validate-only` 完成。
+d80 7
+a86 5
+nohup python3 -u run_pseudoquant.py --device cuda --gpus 0,1,2,3,4,5,6,7 \
+  --workers 8 --blas-threads 6 --carrier fp32 \
+  --out /data/lz/jia_austin_data/deepseek_bf16_pseudoquant_gpu \
+  >> /data/lz/jia_austin_data/deepseek_pseudoquant_gpu.log 2>&1 &
+tail -f /data/lz/jia_austin_data/deepseek_pseudoquant_gpu.log
+d89 13
+a101 1
+8×6 为 56 CPU 机器预留部分线程给读取与调度，实际并发还受 tmpfs 和可用位置数影响。各卡先按显存预算分块，保留 GEMM 完整归约维以及同一真实 dY 的张量级 scale。磁盘只存报告、检查点和验证记录，正式运行中已完成的三步 dW 可用下列命令查看。
+d104 2
+a105 1
+python3 show_dw_delta.py --out /data/lz/jia_austin_data/deepseek_bf16_pseudoquant_gpu --step 30 --complete-only
