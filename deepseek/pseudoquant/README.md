@@ -9,7 +9,7 @@
 已有 V4 结果时，在完整仓库根目录设置 `RUN` 为原结果目录，然后执行：
 
 ```bash
-RUN=/data/lz/jia_austin_data/deepseek_bf16_pseudoquant_gpu
+RUN=/data/lz/jia_austin_data/deepseek_bf16_pseudoquant_gpu_fast_ulpfix
 python3 -u deepseek/pseudoquant/replay_applied.py --run "$RUN" \
   --device cuda --gpus 0,1,2,3,4,5,6,7 --workers 8 --blas-threads 6
 python3 -m unified_metrics --input "$RUN/applied_metrics" --out "$RUN/report/applied_bf16"
@@ -18,6 +18,23 @@ python3 -m unified_metrics --input "$RUN/applied_metrics" --out "$RUN/report/app
 `--run` 从 configuration.json 读取 BF16 分卷位置、数值配方和原选择范围。旧的分段摘要缺少新百分段与 ULP 对数和所需的信息，因此这条命令重新读取 BF16 分卷，无需 MXFP8 分卷。直接从采集开始时，将 `--run "$RUN"` 换成 `--root "$CAPTURE" --out "$RESULT"`，再用 `--input "$RESULT"` 生成报告。可用 `--layers`、`--ranks`、`--components`、`--steps` 限定范围，改用不同范围时另选新输出目录。`--validate-only` 可单独运行 GPU 校验，正式 CUDA 作业在开始计算前也会校验固定输入的各卡数值、写回统计与一个真实采集裁剪样本。
 
 每卡一个工作进程。默认按层批次读取 BF16 分卷，临时输入留在 `/dev/shm`，最终只保存汇总状态和覆盖信息。`watch -n 10 cat "$RUN/applied_metrics/summary.json"` 可查看已完成的位置数和分卷读取进度。中断后重复同一条回放命令，只补算未完成或校验失败的位置。`records/` 下的已提交位置可提前生成阶段性报告，最终用新的报告输出目录汇总全部位置。
+
+### 核对原作业目录
+
+ULP 修复交接脚本读取早期的 `deepseek_bf16_pseudoquant_gpu`，将 V4 结果写到 `deepseek_bf16_pseudoquant_gpu_fast_ulpfix`。V3 的默认目录为 `deepseek_bf16_pseudoquant_gpu_fast`。在服务器上可以直接读取配置，核对实际版本、采集路径和范围。下列检查只读 JSON：
+
+```bash
+python3 - <<'PYCONFIG'
+from pathlib import Path
+import json
+base = Path("/data/lz/jia_austin_data")
+for path in sorted(base.glob("deepseek_bf16_pseudoquant_gpu*/configuration.json")):
+    cfg = json.loads(path.read_text())
+    print(path.parent, cfg["code"], cfg["source"], cfg["options"]["steps"], sep="  ")
+PYCONFIG
+```
+
+标准 V4 发布的 code 为 `3dca8e6e9bad3b1d30a6ba4de1a0f2363000e38ca8c6103ca7d56460babb684d`。`--run` 还核对采集契约、BF16 分卷签名和数值配方。分卷签名包含绝对路径、inode 和文件时间；搬盘后可能变化。独立回放时用 `--root` 指向含 `FINAL_REPORT.json` 的当前采集目录，以 `--out` 指定新的统计目录；如要重复旧范围，沿用旧配置的 `layers`、`ranks`、`components` 和 `options.steps`。随后用该统计目录作为统一报告的 `--input`。
 
 ## 从源码运行
 

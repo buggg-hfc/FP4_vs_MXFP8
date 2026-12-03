@@ -4,14 +4,16 @@
 
 ## 从服务器已有 DeepSeek 分卷生成
 
-从仓库根目录运行。将 RUN 设为之前已经跑完、含 configuration.json 的 V4 目录。回放沿用它的采集范围，顺序读取 BF16 分卷，以 FP32 在 V100 上模拟四种格式。首次运行自动验证 CPU/GPU 量化实现、写回统计和真实裁剪样本。限量试跑请给不同范围分别指定 --out。
+从仓库根目录运行。将 RUN 设为含 configuration.json 的 V4 目录。使用 ULP 修复交接脚本时，最终结果写在带有后缀 `_fast_ulpfix` 的目录。回放沿用它的采集范围，顺序读取 BF16 分卷，以 FP32 在 V100 上模拟四种格式。首次运行自动验证 CPU/GPU 量化实现、写回统计和真实裁剪样本。限量试跑请给不同范围分别指定 --out。
 
 ```bash
-RUN=/data/lz/jia_austin_data/deepseek_bf16_pseudoquant_gpu
+RUN=/data/lz/jia_austin_data/deepseek_bf16_pseudoquant_gpu_fast_ulpfix
 python3 -u deepseek/pseudoquant/replay_applied.py --run "$RUN" \
   --device cuda --gpus 0,1,2,3,4,5,6,7 --workers 8 --blas-threads 6
 python3 -m unified_metrics --input "$RUN/applied_metrics" --out "$RUN/report/applied_bf16"
 ```
+
+如果 `--run` 在启动时报告签名或配方不匹配，先[核对所选作业和分卷](../deepseek/pseudoquant/README.md#核对原作业目录)。
 
 进度见 `$RUN/applied_metrics/summary.json`。重复同一采集命令会跳过已校验的完整位置，补算缺失或损坏的位置。没有旧回放目录时，用 `--root "$CAPTURE" --out "$OUT"` 指定含 FINAL_REPORT.json 的原始采集和新输出。已有指标摘要中的均值不能反推出正 ULP 的对数和、精确的四段边界或写回后的逐坐标时间和，这些量需从原操作数重算。
 
