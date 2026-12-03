@@ -1,0 +1,9 @@
+The replay and report modules adapt the user-provided OLMoE SFT Metrics v2 project. The checkpoint driver uses the user-provided OLMoE native BF16 code and quantizer from the installed training project. Original project notice follows.
+
+Quantizer values and scaled linear operation are adapted from the user's
+buggg-hfc/minimind V100 R2 simulator (Apache License 2.0, see LICENSE).
+Here the three FP32 terms are explicitly summed in the requested order
+(main@main + main@residual) + residual@main. The implementation uses the
+mxfp8_train name for the GS32 E8M0-ceil / E4M3FN reconstruction on both
+operands in all directions. HF OLMoE is imported from transformers 4.51.3.
+Architecture and corpus: https://github.com/allenai/OLMoE .

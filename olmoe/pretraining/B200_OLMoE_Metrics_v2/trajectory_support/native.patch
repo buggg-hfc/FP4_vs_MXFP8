@@ -1,0 +1,129 @@
+--- a/diagnostic_report.py
++++ b/diagnostic_report.py
+@@ -43,6 +43,8 @@
+                             "该组权重总数", "完整词表预测位置数", "状态"),
+ }
+ NOTES = {
++    "共同输入": "bf16/shadow/格式 为新训练轨迹在更新前第一个 microbatch 的同操作数回放，包含本步 dW 五分段和完整输出张量的信号保留系数、正交相对 L2；训练和验证日志属于 BF16 轨迹。",
++    "详细累计": "dW 分段按采样坐标数加权；完整张量先在各明细分组内按当步有效张量等权，再跨有效采样步等权。",
+     "步和覆盖": "一个更新步对应一次优化器更新。本报告截到各运行最新完整 checkpoint。覆盖表标明上限，保存在其后的实时日志待提交后才纳入。",
+     "逐步训练": "训练 CE 是所有 rank 与累积 microbatch 的预测 token 加权交叉熵，PPL=exp(CE)。总损失另计训练配置中的加权 router aux 与 Z 损失。验证 CE/PPL 来自单独的固定验证 token。",
+     "算子基线": "每个格式沿自身权重、输入和路由训练。在采样更新的第一个 microbatch，各 rank 对同一局部 BF16 操作数比较候选与 BF16 GEMM 的输出（最终 BF16 输出取整前）。Δ=候选−BF16，反向在梯度通信、裁剪、AdamW 前。",
+@@ -128,6 +130,10 @@
+     return sampled_steps, first, last
+ 
+ 
++from replay_v2.report import TABLES as SHADOW_TABLES, record_operators as record_detailed_operators
++TABLES.update(SHADOW_TABLES)
++
++
+ def record_losses(run, spec, bound, add):
+     count, last, deferred = 0, 0, None
+     for row in records(run / "metrics.jsonl"):
+@@ -362,9 +368,9 @@
+                 def add(tab, step, rest):
+                     tables.append(tab, ident + (step,) + rest)
+                 count, last_eval, deferred = record_losses(run, spec, bound, add)
+-                samples, first, last = record_operators(run, spec, bound, add)
+-                if spec.get("task") == "sft" and spec["scheme"] == "bf16" and (run / "shadow").is_dir():
+-                    from sft_shadow import report_shadow
++                samples, first, last = record_detailed_operators(run, spec, bound, add)
++                if spec.get("shadow_candidates") and spec["scheme"] == "bf16":
++                    from diagnostic_shadow import report_shadow
+                     report_shadow(run, spec, bound, tables)
+                 kl_n, kl_ok = record_kl(run, spec, bound, baselines[condition], add)
+                 sidefile = run / "diagnostic_config.json"
+--- a/run_native.sh
++++ b/run_native.sh
+@@ -24,7 +24,11 @@
+ 默认 SCHEDULE=pilot。SCHEDULE=official_tokens 按累计训练 token 使用官方主训练阶段学习率。
+ HELP
+ }
+-case "$action" in help|--help|-h) usage; exit 0;; esac
++case "$action" in
++  status|report) [[ $# == 0 ]] || exit 2 ;;
++  train|stop) [[ $# == 1 && $1 == bf16 ]] || { echo 'Use train bf16 or stop bf16.' >&2; exit 2; } ;;
++  *) echo 'run_native.sh train bf16 | stop bf16 | status | report' >&2; exit 2 ;;
++esac
+ export PYTHON_BIN="${PYTHON_BIN:-$(command -v python)}"
+ export OLMOE_WORK="${OLMOE_WORK:-$HOME/olmoe-work}"
+ export HF_HOME="${HF_HOME:-$OLMOE_WORK/hf}"
+@@ -68,7 +72,11 @@
+     schedule_suffix=-official-lr;;
+   *) fail "SCHEDULE 可选 pilot 或 official_tokens";;
+ esac
+-run_name=${RUN_NAME:-"olmoe0924-native-${run_corpus}-${train_tokens}${schedule_suffix}"}
++run_name=olmoe0924-native-mix-100663296-sftmetrics-v2
++original="$OLMOE_WORK/runs/olmoe0924-native-mix-100663296/seed$seed/bf16"
++[[ -r "$original/run.json" ]] || fail "缺少原 BF16 运行 $original/run.json"
++target="$OLMOE_WORK/runs/$run_name/seed$seed/bf16"
++[[ "$(realpath -m -- "$original")" != "$(realpath -m -- "$target")" ]] || fail "新旧运行目录指向同一位置"
+ root="$OLMOE_WORK/runs/$run_name/seed$seed"
+ case "$action" in
+   install) exec bash setup_native.sh;;
+@@ -175,7 +183,7 @@
+   exit 0
+ fi
+ common=(--backend zero3 --precision-backend native_bf16 --optimizer-offload "$offload" --eval-mode same --seed "$seed")
+-common+=(--diag-every "${DIAG_EVERY:-64}" --diag-elements "${DIAG_ELEMENTS:-1024}"
++common+=(--diag-every "${DIAG_EVERY:-64}" --diag-elements "${DIAG_ELEMENTS:-4096}"
+          --diag-layers "${DIAG_LAYERS:-auto}" --diag-experts "${DIAG_EXPERTS:-auto}"
+          --kl-snapshots "${KL_SNAPSHOTS:-8}" --kl-positions "${KL_POSITIONS:-16}"
+          --kl-weight-samples "${KL_WEIGHT_SAMPLES:-65536}")
+@@ -220,7 +228,7 @@
+     --lr "${BASE_LR:-4e-4}" "${schedule_args[@]}" --grad-clip 1 --weight-decay 0.1 \
+     --eval-every "${EVAL_EVERY:-256}" --eval-batches "$eval_batches" --save-every "${SAVE_EVERY:-0}" \
+     --save-minutes "${SAVE_MINUTES:-30}" --walltime-hours "$window" --exit-margin-minutes "$margin" \
+-    --keep-checkpoints "${KEEP_CHECKPOINTS:-2}" --resume auto "${stop_args[@]}"
++    --keep-checkpoints "${KEEP_CHECKPOINTS:-1}" --resume auto "${stop_args[@]}"
+   if [[ $action == all ]]; then
+     # A paused scheme may be fully trained while its final evaluation is still pending.
+     result=$("$PYTHON_BIN" -c 'from pathlib import Path; import sys; from train import run_finished; print(int(run_finished(Path(sys.argv[1]))))' "$root/$scheme")
+--- a/train.py
++++ b/train.py
+@@ -733,6 +733,11 @@
+         for path in sorted(code_dir.glob("diagnostic_*.py")):
+             if path.name != "diagnostic_report.py":
+                 identity["code_sha256"][path.name] = sha256(path)
++    from diagnostic_shadow import CANDIDATES, verify_protocol
++    identity["shadow_source_run_hash"] = root_call(rank, world, lambda: verify_protocol(a.output, identity))
++    identity["shadow_candidates"] = list(CANDIDATES)
++    for path in [code_dir / "replay_probe.py", *sorted((code_dir / "replay_v2").glob("*.py"))]:
++        identity["code_sha256"][str(path.relative_to(code_dir))] = sha256(path)
+     current_identity = identity
+     from diagnostic_upgrade import resolve_identity, ensure_diagnostic_config
+     identity = root_call(rank, world, lambda: resolve_identity(a.output, current_identity))
+@@ -748,7 +753,9 @@
+         if plan is not None:
+             from diagnostic_store import prune_after
+             from diagnostic_kl import prune_probes
++            from diagnostic_shadow import prune_shadow
+             prune_after(a.output, resume[0])
++            prune_shadow(a.output, resume[0])
+             prune_probes(a.output, resume[0])
+     root_call(rank, world, clean_logs)
+     def eval_due(step):
+@@ -805,10 +812,8 @@
+         observed = torch.zeros(3, device=device, dtype=torch.float64)
+         probe = None
+         if step >= first_probe_step and sample_operators(plan, step, a.steps):
+-            from diagnostic_probe import OperatorProbe
+-            probe = OperatorProbe(device=device, layers=plan["layers"], experts=plan["experts"],
+-                                  max_elements=plan["max_elements_per_gemm"], sample_seed=plan["sample_seed"],
+-                                  step=step)
++            from diagnostic_shadow import make_training_probe
++            probe = make_training_probe(device, step, plan)
+         for micro in range(a.accum):
+             first = (((step - 1) * a.accum + micro) * world + rank) * a.micro_batch
+             x, y = packed_batch(train_ids, first, a.micro_batch, a.seq_len, device)
+@@ -857,8 +862,8 @@
+         op_rows = probe.finish() if probe is not None else None
+         def write_metrics():
+             if probe is not None:
+-                from diagnostic_store import write_step
+-                write_step(a.output, step, op_rows, metadata={"scheme": a.scheme, "world": world, "microbatch": 0})
++                from diagnostic_shadow import write_observations
++                write_observations(a.output, step, op_rows, world)
+             ce_value = observed[0].item()/targets_per_step
+             aux_value = observed[1].item()/(a.accum*world)
+             loss_value = ce_value + cfg.router_aux_loss_coef * aux_value

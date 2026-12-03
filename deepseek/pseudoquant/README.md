@@ -1,0 +1,53 @@
+# DeepSeek BF16 回放、误差统计与报告
+
+这里收录 BF16 捕获数据的伪量化回放与统计。输入采用原采集目录的 schema、分卷和校验信息。训练格式包括 MXFP8 train、HiF4 阈值版 3MM、NVINT4 动态 dY 尺度 3MM、NVFP4 动态 dY 尺度 3MM。生产 GPU 回放使用 FP32 模拟，保留各卡固定输入核验、真实 BF16 位置的 CPU/GPU 核验及成功位置的断点。
+
+## 从源码运行
+
+在仓库根目录执行 `cd deepseek/pseudoquant`，然后设置自己的输入和输出路径。原始 BF16/MXFP8 分布统计、仿真与样本导出见[采集分析目录](../capture/)。
+
+回放依赖 Linux、Python 3.10+、NumPy、PyTorch 及 Zstandard 库。下表列出对输入和资源要求不同的入口。
+
+| 工作 | 命令 |
+|---|---|
+| 查看回放参数 | `python3 kit/DeepSeek_BF16_PseudoQuant/run_pseudoquant.py --help` |
+| 八卡回放前的 CPU/GPU 数值对照 | `python3 kit/DeepSeek_BF16_PseudoQuant/run_pseudoquant.py --root "$CAPTURE" --device cuda --stats-device cuda --gpus 0,1,2,3,4,5,6,7 --profile sft-v2 --carrier fp32 --validate-only --out "$CHECK"` |
+| 全量 BF16 伪量化 | `python3 -u kit/DeepSeek_BF16_PseudoQuant/run_pseudoquant.py --root "$CAPTURE" --device cuda --stats-device cuda --gpus 0,1,2,3,4,5,6,7 --workers 8 --blas-threads 6 --profile sft-v2 --carrier fp32 --out "$RUN"` |
+| 总体图表、分段、采集步与方案筛选 | `python3 kit/report --run "$RUN"` |
+| 已有结果的全组件 Y、dW、dY 数据表 | `python3 export_grouped.py --run "$RUN"` |
+| 按位置补算 117 个分段字段及 dY 并导出 | `bash complete.sh "$RUN"` |
+| 只补算 dY 操作数分段 | `python3 dy_supplement.py --run "$RUN" --device cuda --gpus 0,1,2,3,4,5,6,7` |
+| 构建可在同一 Python 环境中独立分发的报告程序 | `python3 kit/build_report.py` |
+
+`CAPTURE` 为包含 BF16 分卷的原数据集根目录，`RUN` 为回放输出目录，`CHECK` 为独立校验目录。前向和 dW 各自区分 FP32 GEMM 输出与 BF16 舍入边界。dY 是已捕获的上游梯度，按其在 dX、dW 运算中的实际量化方向分别保留。dW 时间累计沿采集步对相同参数坐标的有符号误差逐元素相加，随后统计张量均值、极值、RMS 和标准差。
+
+| 源码位置 | 内容 |
+|---|---|
+| `kit/DeepSeek_BF16_PseudoQuant/` | V4 生产回放、四种格式的 CPU/CUDA 实现、内存分块、原始分布和算子误差、dW 累计、验证程序、测试和第三方 NOTICE。生产 Python 源码指纹与 V4 发布包一致。 |
+| `kit/run_full_bands.py`、`kit/pq_full_bands.py` | 用原输出对补算七个参考尺度区间与五个参考幅值排名区间的统计量，逐位置校验、写入统计检查点。 |
+| `kit/report/` | V4 离线 HTML、CSV 和可选 PNG 的可编辑源码。 |
+| `export_grouped.py`、`dy_export.py`、`dy_supplement.py` | 跨层、rank、组件与专家汇总 Y、dW、dY，导出指标、分段、累计、覆盖四张表。 |
+| `history/` | 已取得的历史版本差异、重建程序、V3 交接脚本。 |
+
+原发布说明分别在 [伪量化回放](kit/DeepSeek_BF16_PseudoQuant/README.md)、[完整小值分段](kit/README.md) 和 [Y/dW/dY 分组导出](GROUPED_USAGE.md)。其中压缩包解压命令适用于当时的独立分发方式。代码仓库中的操作从本目录直接开始。
+
+## 历史源码
+
+当前完整目录源自 `DeepSeek_grouped_Y_dW_dY.zip`，包含 `DeepSeek_Full_Small_Value_Metrics.zip` 及其依赖的 `DeepSeek_BF16_PseudoQuant_GPU_stats_v4.zip` 和 V4 报告。V4 数值代码指纹为 `3dca8e6e9bad3b1d30a6ba4de1a0f2363000e38ca8c6103ca7d56460babb684d`。发布版 V4 报告的 SHA-256 为 `104bfca30bdd78c9a738cef24d08fb6650859872515b573f94c675ba677a6334`。仓库中的脚本可直接加载解开的报告源码。
+
+| 重建版本名 | 对应交付 | 适用范围 |
+|---|---|---|
+| `replay-nv-scale-fix` | `DeepSeek_BF16_PseudoQuant.zip` 的 NV 尺度修复快照，生产指纹以 `761e4edb` 开头 | V100 上的四方案量化及 CPU 统计，与 V4 迁移兼容的原回放 |
+| `replay-gpu-stats-v3` | `DeepSeek_BF16_PseudoQuant_GPU_stats_v3.zip` | GPU 统计、断点与旧结果迁移的历史实现 |
+| `report-v2` | `DeepSeek_Overall_Errors_v2.pyz` | 从既有报告重建各方向总体与分段 |
+| `report-v3` | `DeepSeek_Overall_Errors_v3.pyz` | 增加跨 Y/dX/dW 的总体汇总 |
+
+每个历史版本的 `files/` 保留相对当前版本有变动的完整源文件，`manifest.json` 记录移除项、历史文件总数和 SHA-256。下例在新目录恢复旧目录并验证每个文件参与计算的整树摘要。
+
+```bash
+python3 history/restore.py replay-nv-scale-fix /tmp/deepseek-nv-scale-fix
+python3 history/restore.py report-v3 /tmp/deepseek-report-v3
+python3 /tmp/deepseek-report-v3 --help
+```
+
+原回放套件的测试可在 `kit/DeepSeek_BF16_PseudoQuant/` 下用 `python3 -m unittest discover -s tests` 执行；涉及 PyTorch、CUDA 或真实分卷的校验需相应环境和输入。

@@ -1,0 +1,3 @@
+typing-inspection v0.4.5 runtime sources: https://github.com/pydantic/typing-inspection/tree/v0.4.5/src/typing_inspection
+MIT license included alongside the source files.
+typing-extensions 4.15.0: the repository contains the unpacked files from the PyPI wheel. Wheel SHA-256 f0fa19c6845758ab08074a0cfa8b7aecb71c999ca73d62883bc25cc018c4e548.

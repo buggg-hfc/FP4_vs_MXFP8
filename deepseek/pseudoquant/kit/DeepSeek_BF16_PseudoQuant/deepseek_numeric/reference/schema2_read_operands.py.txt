@@ -1,0 +1,78 @@
+"""Read payloads and decode original E8M0 scales without any quantization."""
+import json
+import math
+from pathlib import Path
+import torch
+from operand_dump import restore
+
+def invert_layout(stored, origin, transform):
+    raw=stored['raw']
+    if transform=='reshape_or_identity':
+        return raw.reshape(origin['shape'])
+    shape=[origin['shape'][i] for i in transform]
+    inverse=[transform.index(i) for i in range(len(transform))]
+    return raw.reshape(shape).permute(inverse).contiguous()
+
+def expand_scale(codes,shape,axis,block_size=32,group_ends=None):
+    """Decode Ascend's [..., ceil(axis/64), ..., 2] E8M0 scale packing."""
+    axis%=len(shape)
+    if group_ends is not None:
+        assert len(shape)==2 and axis==0
+        result=torch.empty(shape,dtype=torch.float32)
+        start=0;offset=0
+        for group_id,end in enumerate(group_ends):
+            length=end-start;pairs=math.ceil(length/(2*block_size))
+            offset=start//(2*block_size)+group_id
+            if length:
+                # Each expert starts a fresh pair of 32-element blocks.
+                s=codes[offset:offset+pairs].permute(0,2,1).reshape(pairs*2,shape[1])
+                s=s.repeat_interleave(block_size,dim=0)[:length]
+                assert not bool((s==255).any()),'NaN E8M0 in active expert range'
+                result[start:end]=torch.exp2(s.float()-127)
+            start=end
+        # Capacity tail is not a logical expert token range.
+        if start<shape[0]:result[start:]=0
+        return result
+    assert list(codes.shape)==[math.ceil(s/(2*block_size)) if i==axis else s for i,s in enumerate(shape)]+[2],(codes.shape,shape,axis)
+    axes=list(range(len(shape)));axes.insert(axis+1,len(shape))
+    scale=codes.permute(axes).contiguous()
+    packed=list(shape);packed[axis]=scale.shape[axis]*2
+    scale=scale.reshape(packed).repeat_interleave(block_size,dim=axis)
+    scale=scale.narrow(axis,0,shape[axis])
+    assert not bool((scale==255).any()),'NaN E8M0 in active range'
+    return torch.exp2(scale.float()-127)
+
+def decode(record,meta):
+    """Return dequantized values in the consumer's logical shape."""
+    if record.get('skipped'):return None
+    if record['scale'] is None:return restore(record['payload'])
+    provenance=record['provenance']
+    event=next(e for e in meta['producer_events'] if e['id']==provenance['producer_id'])
+    q=invert_layout(record['payload'],event['payload'],provenance['payload_transform'])
+    s=invert_layout(record['scale'],event['scale'],provenance['scale_transform'])
+    dtype=getattr(torch,event['payload']['dtype'].split('.')[-1])
+    ends=event.get('group_ends')
+    axis=event['axis']
+    if event['op']=='npu_grouped_dynamic_mx_quant':
+        axis=0
+        if ends is None:
+            assert record['group_list'] is not None,'grouped scale needs original group ends'
+            ends=restore(record['group_list']).tolist()
+    values=q.view(dtype).float()*expand_scale(s,event['payload']['shape'],axis,event['block_size'],ends)
+    axes=provenance['payload_transform']
+    if axes!='reshape_or_identity':values=values.permute(axes)
+    return values.reshape(record['payload']['shape'])
+
+def load(path,dequantize=False):
+    """Independently load one core file; original data and scale bytes remain in records."""
+    path=Path(path);data=torch.load(path,map_location='cpu',weights_only=True)
+    if dequantize:
+        meta=data.get('metadata')
+        if meta is None:meta=json.loads((path.parent/'meta.json').read_text())
+        return [decode(r,meta) for r in data['records']]
+    return data
+
+if __name__=='__main__':
+    import sys
+    for value in load(sys.argv[1],dequantize=True):
+        print(dict(shape=list(value.shape),dtype=str(value.dtype),finite=bool(torch.isfinite(value).all())))

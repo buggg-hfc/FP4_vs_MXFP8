@@ -1,0 +1,17 @@
+{
+  "source": "CCE Tensor Lab",
+  "version": "0.8.2",
+  "numeric_recipe_version": "ctlab_fp32_v1",
+  "original_source": "cce_tensor_lab_v0.8.2_full.zip",
+  "files": {
+    "blocks.py": "b493310ecb1a39d6f0932ea6527fe26cf076ae78111009a78d98de8483894102"
+  },
+  "upstream_input_sha256": {
+    "ctlab/formats/SOURCES.md": "44f1e170b703a02e69f0246a97ef68621203c7b7ef0d1e5ecda7df671e952778",
+    "ctlab/gpu_quant/block.py": "5b6fd090a69b9b7b6e9861342955745a3a4844fb461cd80a7aac68fa5921ec48",
+    "ctlab/gpu_quant/common.py": "e3835cd392d34e8c6cf6f1b43023634bbffa28887687b1c574e3886bda256fb3",
+    "ctlab/gpu_quant/hifloat.py": "93e927e9ed6cafa89187084702f075fea9d9cd1baf7bdc3ae68a7f14460bb1b2",
+    "ctlab/gpu_quant/quantization.py": "6b17f69e2f35b823e4f53a59180156d11be4d97e720ecd7109845548ef45ef4b"
+  },
+  "adaptation": "Four-format benchmark. blocks.py specializes group layout, nearest, E4M3FN/E2M1 codebooks and the MXFP8 training scale. All public recipes and residual handling live in wgbias.quant."
+}

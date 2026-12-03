@@ -1,0 +1,22 @@
+{
+  "h20": {
+    "source_archive": "wgbias_llama_h20_r2.tar.gz",
+    "archive_sha256": "5cdcc5f2e4d0861d16aa3ada921aba72bd3bd151996ef24034bd110746aa79ce",
+    "files": {
+      "_vendor/ctlab_numeric/blocks.py": "b493310ecb1a39d6f0932ea6527fe26cf076ae78111009a78d98de8483894102",
+      "gemm.py": "b792d4abdbbce107fec3b512fe81b091f662b40fca51b092d29fa37cbc369c03",
+      "hif4_thr.py": "bf7d822f1628108bb0488ce2bb174f40af19c1ad5e654dc8bc1f57e3bc09a843",
+      "nv_ue5m3.py": "f2f59739ba7054f5323b9a9ac1d357ef675e579de86590c4ff445b8f195c2e54",
+      "provenance.py": "98e9f8d50f2275d73effbf1d1d54965c8602d99b0244b5e32fde6b19ab88d6e6",
+      "schemes.py": "ae8e603df870a45ea86b496c15537811c1dc7cd80dbb3d694d2c5b6f7f5e5c0d"
+    }
+  },
+  "sft": {
+    "source_archive": "olmoe_sft_metrics_v2.7z",
+    "archive_sha256": "cdafcbfc04629485ee316c59fc370e540860242ad7bb4237ec5aa45405fd23b9",
+    "files": {
+      "quant_formats.py": "ccc038bde0c1b7d8a2ca8dbf2a5c171b3727e1bd0d220adc3d52c3590a06776e",
+      "quant_linear.py": "df779357ee13eae86ccb515e501e774e138f2d945baa130c3f04763630fd6d7a"
+    }
+  }
+}
