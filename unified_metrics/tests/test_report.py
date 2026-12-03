@@ -63,6 +63,59 @@ class WritebackReportTest(unittest.TestCase):
         self.assertIn("采样前缀 15, 30", html)
         self.assertIn("a · seed 42", html)
 
+    def test_operator_reference_values_and_zoom(self):
+        ideals = {
+            "variance_retention": 1, "alpha": 1, "same_direction_equal_rate": 1,
+            "relative_mae": 0, "mae": 0, "orthogonal_relative_l2": 0, "sign_flip_rate": 0,
+            "zeroed_rate": 0, "same_direction_expand_rate": 0, "same_direction_shrink_rate": 0,
+            "ulp_geomean": None,
+        }
+        path = Path(self.temp.name) / "bar.svg"
+        for metric, ideal in ideals.items():
+            with self.subTest(metric=metric):
+                rows = {s: {metric: v} for s, v in zip(report.SCHEMES, (.80001, .80002, .80003, .80004))}
+                report._bars(path, metric, "", rows, metric)
+                svg = ElementTree.parse(path)
+                refs = svg.findall('.//{*}g[@data-baseline]')
+                if ideal is None:
+                    self.assertEqual(refs, [])
+                    continue
+                self.assertEqual([r.get("data-baseline") for r in refs], [str(ideal)])
+                self.assertEqual(refs[0].get("data-placement"), "break")
+                self.assertIsNotNone(refs[0].find('.//*[@stroke-dasharray]'))
+                label = f"{100 * ideal}%" if metric in report.PERCENT else str(ideal)
+                self.assertIn(label, "".join(refs[0].itertext()))
+
+        for values in ((.9, .99, 1.01, 1.1), (1., 1., 1., 1.)):
+            with self.subTest(variance_retention=values):
+                rows = {s: {"variance_retention": v} for s, v in zip(report.SCHEMES, values)}
+                report._bars(path, "方差留存率", "", rows, "variance_retention")
+                ref = ElementTree.parse(path).find('.//{*}g[@data-baseline="1"]')
+                self.assertIsNotNone(ref)
+                self.assertEqual(ref.get("data-placement"), "axis")
+                self.assertIsNotNone(ref.find('.//*[@stroke-dasharray]'))
+                self.assertIn("100%", "".join(ref.itertext()))
+
+    def test_temporal_and_kl_curves_mark_zero_and_raw_loss_has_no_fixed_ideal(self):
+        temporal = [dict(scheme="mxfp8_train", step=1, sampled_steps=[1], n=8,
+                         mean=.2, max=.3, min=.1, rms=.22, std=.09)]
+        curves = [dict(experiment="run", trajectory="own", scheme="mxfp8_train", seed=42,
+                       step=1, scope="总体", metric=metric, value=.4)
+                  for metric in ("weight_hist_kl", "next_token_kl", "train_loss")]
+        report.build_report([], [], temporal, curves, self.dest)
+        figures = {svg.findtext("{*}title"): svg
+                   for svg in (ElementTree.parse(path) for path in self.dest.rglob("*.svg"))}
+        expected = {"权重直方图 KL", "下一 token 预测 KL", *(
+            f"dW 逐坐标误差时间和 · {metric}" for metric in ("均值", "最大值", "最小值", "RMS", "标准差"))}
+        self.assertEqual(set(figures), expected | {"训练 Loss"})
+        for title in expected:
+            with self.subTest(title=title):
+                refs = figures[title].findall('.//{*}g[@data-baseline="0"]')
+                self.assertEqual(len(refs), 1)
+                self.assertIsNotNone(refs[0].find('.//*[@stroke-dasharray]'))
+                self.assertIn("0", "".join(refs[0].itertext()))
+        self.assertIsNone(figures["训练 Loss"].find('.//{*}g[@data-baseline]'))
+
     def test_bar_axes_cover_values_and_keep_bars_inside_plot(self):
         cases = [
             ("same_direction_equal_rate", (.997001, .997002, None, .997004)),
@@ -78,7 +131,7 @@ class WritebackReportTest(unittest.TestCase):
                 rows = {s: {metric: v} for s, v in zip(report.SCHEMES, values)}
                 report._bars(path, metric, "", rows, metric)
                 svg = ElementTree.parse(path)
-                ticks = svg.findall('.//{*}text[@text-anchor="middle"]')
+                ticks = svg.findall('./{*}text[@text-anchor="middle"]')
                 scale = 100 if metric in report.PERCENT else 1
                 labels = [float(t.text.rstrip("%")) / scale for t in ticks]
                 self.assertGreaterEqual(len(labels), 2)
@@ -91,7 +144,7 @@ class WritebackReportTest(unittest.TestCase):
                 if len(set(observed)) > 1 and min(observed) * max(observed) > 0:
                     self.assertLess(labels[-1] - labels[0], 5 * (max(observed) - min(observed)))
                     self.assertIn("柱形起点", "".join(svg.getroot().itertext()))
-                    value_labels = [node.text for node in svg.findall('.//{*}text[@text-anchor="end"]')
+                    value_labels = [node.text for node in svg.findall('./{*}text[@text-anchor="end"]')
                                     if node.text != "—"]
                     self.assertEqual(len(set(value_labels)), len(set(observed)))
                 left, right = float(ticks[0].get("x")), float(ticks[-1].get("x"))

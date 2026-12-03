@@ -28,6 +28,14 @@ LABELS = {
 PERCENT = {"relative_mae", "variance_retention", "orthogonal_relative_l2",
            "sign_flip_rate", "zeroed_rate", "same_direction_expand_rate",
            "same_direction_shrink_rate", "same_direction_equal_rate"}
+# Values at exact BF16 agreement, when the metric has a defined denominator.
+# Positive-only ULP has no observations at exact agreement.
+BF16_REFERENCE = {
+    "variance_retention": 1, "alpha": 1, "same_direction_equal_rate": 1,
+    "relative_mae": 0, "mae": 0, "orthogonal_relative_l2": 0, "sign_flip_rate": 0,
+    "zeroed_rate": 0, "same_direction_expand_rate": 0, "same_direction_shrink_rate": 0,
+}
+REFERENCE_COLOR = "#7a3e79"
 TEMPORAL = {"mean": "均值", "max": "最大值", "min": "最小值", "rms": "RMS", "std": "标准差"}
 CURVES = {"train_loss": "训练 Loss", "train_ce": "训练 CE", "train_ppl": "训练 PPL",
           "validation_loss": "验证 Loss", "validation_ce": "验证 Loss（交叉熵 CE）", "validation_ppl": "验证 PPL",
@@ -103,8 +111,18 @@ def _bars(path, title, subtitle, by_scheme, metric):
             hi = min(0.0, hi)
         if metric.endswith("_rate"):
             hi = min(1.0, hi)
-    baseline = min(max(0.0, lo), hi)
+    reference = BF16_REFERENCE.get(metric) if values else None
     left, right = 160, 660
+    break_x = None
+    if reference is not None:
+        # Extend slightly for a nearby reference. Give a distant one its own tick across a break.
+        if lo - (hi - lo) / 4 <= reference <= hi + (hi - lo) / 4:
+            lo, hi = min(lo, reference), max(hi, reference)
+        elif reference < lo:
+            break_x, left = left, left + 66
+        else:
+            break_x, right = right, right - 66
+    bar_origin = min(max(0.0, lo), hi)
     def x(v):
         return left + (v - lo) / (hi - lo) * (right - left)
     marks = []
@@ -120,7 +138,7 @@ def _bars(path, title, subtitle, by_scheme, metric):
         pos = x(tick)
         marks += [f'<path d="M{pos:.2f} 81v174" stroke="#d7dfe3"/>',
                   _text(pos, 277, _number(tick, percent, digits), 12 if digits <= 13 else 10, "middle", "#526a74")]
-    origin = x(baseline)
+    origin = x(bar_origin)
     marks.append(f'<path d="M{origin:.2f} 81v174" stroke="#697e87"/>')
     for i, (scheme, (label, color)) in enumerate(SCHEMES.items()):
         y = 101 + 44 * i
@@ -134,13 +152,25 @@ def _bars(path, title, subtitle, by_scheme, metric):
                 marks.append(f'<rect x="{x0:.2f}" y="{y-10}" width="{x1-x0:.2f}" '
                              f'height="20" fill="{color}"/>')
         marks.append(_text(793, y + 6, _number(value, percent, digits), 15 if digits <= 11 else 11, "end"))
-    if baseline != 0:
-        label = _number(baseline, percent, digits)
+    if reference is not None:
+        pos = x(reference) if break_x is None else break_x
+        placement = "axis" if break_x is None else "break"
+        label = "BF16 基线 " + _number(reference, percent)
+        marks.append(f'<g role="group" aria-label="{label}" data-baseline="{reference}" data-placement="{placement}">')
+        marks.append(f'<path d="M{pos:.2f} 81v174" stroke="{REFERENCE_COLOR}" stroke-width="2" stroke-dasharray="6 4"/>')
+        marks.append(_text(pos, 76, label, 12, "start" if pos < (left + right) / 2 else "end", REFERENCE_COLOR))
+        if break_x is not None:
+            mid = (break_x + (left if reference < lo else right)) / 2
+            marks.append(f'<path d="M{mid-6:.1f} 258l6 -11m0 11l6 -11" stroke="#526a74" fill="none" stroke-width="2"/>')
+            marks.append(_text(break_x, 277, "断轴", 12, "start" if reference < lo else "end", "#526a74"))
+        marks.append("</g>")
+    if bar_origin != 0:
+        label = _number(bar_origin, percent, digits)
         marks.append(_text(left, 304, f"横轴局部放大，柱形起点为 {label}", 13, color="#526a74"))
-    _svg(path, title, subtitle, 320 if baseline != 0 else 297, marks)
+    _svg(path, title, subtitle, 320 if bar_origin != 0 else 297, marks)
 
 
-def _lines(path, title, subtitle, series, *, compare_bf16=False):
+def _lines(path, title, subtitle, series, *, compare_bf16=False, reference_zero=False):
     order = ("bf16", *SCHEMES)
     shown = {s: series[s] for s in dict.fromkeys((*order, *series)) if series.get(s)}
     steps = sorted({step for points in shown.values() for step in points})
@@ -156,8 +186,25 @@ def _lines(path, title, subtitle, series, *, compare_bf16=False):
         legend_x = 24 + 147*i
         marks += [f'<path d="M{legend_x} 88h16" stroke="{color}" stroke-width="3"/>',
                   _text(legend_x+22, 92, label, 13)]
-    def axes_and_points(traces, top, bottom, include_zero=False):
+    def axes_and_points(traces, top, bottom, include_zero=False, reference_zero=False):
         ymin, ymax = _extent([v for points in traces.values() for v in points.values()], include_zero)
+        panel_bottom = bottom
+        reference_at = None
+        if reference_zero:
+            gap = max(ymin, -ymax, 0)
+            if gap <= (ymax-ymin) / 4:
+                ymin, ymax = min(0.0, ymin), max(0.0, ymax)
+            else:
+                # Place a distant zero beyond an axis break. Keep the full height for the data range.
+                panel_bottom += 48
+                if ymin > 0:
+                    reference_at, cut = panel_bottom, bottom + 24
+                else:
+                    reference_at, cut = top, top + 24
+                    top, bottom = top + 48, panel_bottom
+                marks.extend([f'<path d="M{left-4} {cut+1}l8 -6m-8 12l8 -6" fill="none" stroke="#526a74"/>',
+                              _text(left-12, cut+5, "纵轴断开", 12, "end", "#526a74"),
+                              _text(left-9, reference_at+4, "0", 12, "end")])
         def y(value):
             return bottom - (value-ymin)/(ymax-ymin)*(bottom-top)
         for i in range(5):
@@ -174,9 +221,18 @@ def _lines(path, title, subtitle, series, *, compare_bf16=False):
             for step, value in points.items():
                 marks.append(f'<circle cx="{x(step):.2f}" cy="{y(value):.2f}" r="3" fill="{color}">'
                              f'<title>{escape(label)} · step {step} · {value:.12g}</title></circle>')
+        if reference_zero:
+            placement = "break" if reference_at is not None else "axis"
+            level = y(0) if reference_at is None else reference_at
+            marks.extend([f'<g data-baseline="0" data-placement="{placement}"><title>BF16 理想基线 0</title>',
+                          f'<path d="M{left} {level:.2f}H{right}" fill="none" stroke="{REFERENCE_COLOR}" '
+                          'stroke-width="2" stroke-dasharray="6 4"/>',
+                          f'<path d="M24 112h24" stroke="{REFERENCE_COLOR}" stroke-width="2" stroke-dasharray="6 4"/>',
+                          _text(55, 116, "BF16 理想基线 0", 13, color=REFERENCE_COLOR), '</g>'])
+        return panel_bottom
 
-    bottom = 310
-    axes_and_points(shown, 116, bottom)
+    top = 140 if reference_zero else 116
+    bottom = axes_and_points(shown, top, top+194, reference_zero=reference_zero)
     baseline = shown.get("bf16", {}) if compare_bf16 else {}
     differences = {scheme: {step: v - baseline[step] for step, v in points.items() if step in baseline}
                    for scheme, points in shown.items() if scheme != "bf16"}
@@ -400,7 +456,8 @@ def build_report(operator_rows, band_rows, temporal_rows, curve_rows, destinatio
         for i, (kind, component, title, detail, series) in enumerate(_curves(temporal_rows, curve_rows), 1):
             path = figures / f"curve-{i:04d}.svg"
             subtitle = " · ".join(v for v in (source, _id(component), detail) if v)
-            if _lines(path, title, subtitle, series, compare_bf16=kind == "训练 / 验证"):
+            if _lines(path, title, subtitle, series, compare_bf16=kind == "训练 / 验证",
+                      reference_zero=kind in ("dW 时间和", "KL")):
                 cards.append((kind, _id(component), "dW" if kind == "dW 时间和" else "",
                               title, title, subtitle, path.relative_to(folder).as_posix()))
         if not cards:

@@ -44,6 +44,8 @@ python3 -m unified_metrics --input "$TRAIN_RUN/applied_bf16" --out "$TRAIN_RUN/r
 | index.html、figures/ | 离线图册和独立 SVG。每个组件及所有组件合并结果各有四个输出类别 × 11 个指标、四个幅值段 × 11 个指标的柱状图。另有已采集的 dW 时间和曲线。 |
 | 模型级曲线 | 从 --curves 导入原始实测的训练 loss、CE/PPL、验证 CE/PPL，以及实际观测的权重直方图 KL 和下一 token 预测 KL。DeepSeek 只有百分比 loss 偏差时无法据此绘制绝对 loss/PPL。 |
 
+图中的紫色虚线标出候选与 BF16 完全一致时的参考值。方差留存率、同号相等率的基线是 100%，信号保留系数 α 的基线是 1。其余有定义的误差与符号指标、dW 时间和及 KL 的基线是 0。ULP 几何均值只统计正误差，完全一致时没有样本。若基线距四种方案的数值较远，图中用断轴单独标出基线，保留局部刻度。
+
 报告目标应为新目录或空目录。可用 --components、--layers、--ranks、--experts、--microbatches、--steps、--schemes 选择多个值（逗号分隔），用 --pooled-only 仅生成合并图表。--steps 对普通表表示合并所选步的观测；对时间和曲线表示筛选已采集前缀的终点，其历史累计仍包括该前缀的早期步。模型级曲线按各自的轨迹和种子标记，其观测范围为整个模型。
 
 ## 计算口径
