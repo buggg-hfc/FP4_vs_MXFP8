@@ -2,6 +2,23 @@
 
 这里收录 BF16 捕获数据的伪量化回放与统计。输入采用原采集目录的 schema、分卷和校验信息。训练格式包括 MXFP8 train、HiF4 阈值版 3MM、NVINT4 动态 dY 尺度 3MM、NVFP4 动态 dY 尺度 3MM。生产 GPU 回放使用 FP32 模拟，保留各卡固定输入核验、真实 BF16 位置的 CPU/GPU 核验及成功位置的断点。
 
+## BF16 写回后的统一指标与图表
+
+`replay_applied.py` 从 BF16 采集分卷还原 A、W 和上游 dY，按原始消费布局重算前向 Y、输入梯度 dA（dX）和权重梯度 dW。每个位置的四个方案共用 BF16 参考。参考和候选的 FP32 GEMM 输出分别舍入为 BF16 后，才计算十一项误差指标、dW 幅值分段与 dW 时间和。每次本地 dW 按写回后有限参考值的绝对值稳定排序，分为 0–10%、10–30%、30–70%、70–100%。dW 时间和固定 rank、层、组件、专家、microbatch 和参数坐标，沿实际采集步累加，表内保留采样步前缀。
+
+已有 V4 结果时，在完整仓库根目录设置 `RUN` 为原结果目录，然后执行：
+
+```bash
+RUN=/data/lz/jia_austin_data/deepseek_bf16_pseudoquant_gpu
+python3 -u deepseek/pseudoquant/replay_applied.py --run "$RUN" \
+  --device cuda --gpus 0,1,2,3,4,5,6,7 --workers 8 --blas-threads 6
+python3 -m unified_metrics --input "$RUN/applied_metrics" --out "$RUN/report/applied_bf16"
+```
+
+`--run` 从 configuration.json 读取 BF16 分卷位置、数值配方和原选择范围。旧的分段摘要缺少新百分段与 ULP 对数和所需的信息，因此这条命令重新读取 BF16 分卷，无需 MXFP8 分卷。直接从采集开始时，将 `--run "$RUN"` 换成 `--root "$CAPTURE" --out "$RESULT"`，再用 `--input "$RESULT"` 生成报告。可用 `--layers`、`--ranks`、`--components`、`--steps` 限定范围，改用不同范围时另选新输出目录。`--validate-only` 可单独运行 GPU 校验，正式 CUDA 作业在开始计算前也会校验固定输入的各卡数值、写回统计与一个真实采集裁剪样本。
+
+每卡一个工作进程。默认按层批次读取 BF16 分卷，临时输入留在 `/dev/shm`，最终只保存汇总状态和覆盖信息。`watch -n 10 cat "$RUN/applied_metrics/summary.json"` 可查看已完成的位置数和分卷读取进度。中断后重复同一条回放命令，只补算未完成或校验失败的位置。`records/` 下的已提交位置可提前生成阶段性报告，最终用新的报告输出目录汇总全部位置。
+
 ## 从源码运行
 
 在仓库根目录执行 `cd deepseek/pseudoquant`，然后设置自己的输入和输出路径。原始 BF16/MXFP8 分布统计、仿真与样本导出见[采集分析目录](../capture/)。

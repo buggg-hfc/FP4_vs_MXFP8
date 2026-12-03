@@ -1,5 +1,7 @@
 # OLMoE 预训练
 
+生成写回 BF16 后的四格式算子表、dW 幅值分段和时间累计图，请使用 [统一采集与报告入口](../../unified_metrics/README.md)。
+
 这些项目比较同一 OLMoE-1B-7B-0924 架构上的 BF16、MXFP8、HiF4 3MM、NVINT4 3MM 和 NVFP4 3MM。每个版本保留自己的训练、模型、量化实现和检查点约定。
 
 | 任务 | 代码与入口 |

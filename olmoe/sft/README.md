@@ -1,5 +1,7 @@
 # OLMoE SFT 微调与诊断
 
+生成写回 BF16 后的四格式算子表、dW 幅值分段和时间累计图，请使用 [统一采集与报告入口](../../unified_metrics/README.md)。
+
 五种方案使用 OLMoE-1B-7B-0924、GSM8K 和相同的采样设定进行比较：BF16、MXFP8_train、HiF4_thr_3mm、NVINT4_dy_ts_ue5m3_3mm、NVFP4_dy_ts_ue5m3_3mm。训练、共同输入误差回放、验证 CE/PPL 与下游准确率分别有独立入口。
 
 | 目录 | 历史来源 | 适用场景 |

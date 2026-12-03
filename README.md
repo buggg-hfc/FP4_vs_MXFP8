@@ -9,6 +9,10 @@ OLMoE 预训练、GSM8K SFT 微调和 DeepSeek 捕获张量的低精度数值实
 | 从 DeepSeek 分卷读取 BF16/MXFP8 原始数据，分析 A、dA 和其他张量的分布、离群值，抽取样本或生成仿真数据 | [DeepSeek 原始数据与分布统计](deepseek/capture/README.md) |
 | 用同一组 DeepSeek BF16 输入回放四种格式，对比前后向算子误差、完整小值分段，导出跨组件 Y、dW、dY 数据 | [DeepSeek 伪量化回放与报告](deepseek/pseudoquant/README.md) |
 
+## BF16 写回后指标与图册
+
+新的跨格式算子报告统一比较双方舍入至 BF16 后的输出。两张表分别汇总总体、Y、dW、dA，以及 dW 的四个幅值段。ULP 几何均值仅统计非零 ULP 误差。图册含各组件的指标柱状图、dW 逐坐标误差时间和与可取得的模型曲线。已有 OLMoE 训练、DeepSeek 分卷的采集及出图命令见 [统一报告指南](unified_metrics/README.md)。
+
 ## 运行入口
 
 在仓库根目录执行以下命令可以查看 B200 逐坐标累计训练与 DeepSeek 统计工具的参数。
