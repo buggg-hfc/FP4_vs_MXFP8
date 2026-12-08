@@ -327,27 +327,17 @@ def _series_point(series, scheme, step, value):
 
 
 def _curves(temporal, curves):
-    # A missing sample changes the coordinate prefix. Only connect prefix-compatible histories.
-    by_component = defaultdict(dict)
+    by_component = defaultdict(list)
     for row in temporal:
-        prefix = tuple(int(s) for s in row["sampled_steps"])
-        if not prefix or prefix[-1] != row["step"] or tuple(sorted(set(prefix))) != prefix:
-            raise ValueError(f"dW 累计前缀无效 {prefix}")
-        key = row.get("component", "all")
-        group = by_component[key].setdefault(prefix, {})
-        if row["scheme"] in group:
-            raise ValueError(f"同一累计前缀重复出现 {key} / {prefix} / {row['scheme']}")
-        group[row["scheme"]] = row
-    for component, prefixes in sorted(by_component.items()):
-        nonterminal = {p[:i] for p in prefixes for i in range(1, len(p))}
-        for prefix in sorted(set(prefixes) - nonterminal):
-            for metric, name in TEMPORAL.items():
-                series = defaultdict(dict)
-                for i, step in enumerate(prefix, 1):
-                    for scheme, row in prefixes.get(prefix[:i], {}).items():
-                        _series_point(series, scheme, step, row.get(metric))
-                yield ("dW 时间和", component, f"dW 逐坐标误差时间和 · {name}",
-                       "采样前缀 " + ", ".join(map(str, prefix)), series)
+        by_component[row.get("component", "all")].append(row)
+    for component, rows in sorted(by_component.items()):
+        steps = {row["step"] for row in rows}
+        detail = f"{len(steps)} 个采样点 · 第 {min(steps)}–{max(steps)} 步 · 本步未观测的张量沿用累计值"
+        for metric, name in TEMPORAL.items():
+            series = defaultdict(dict)
+            for row in rows:
+                _series_point(series, row["scheme"], row["step"], row.get(metric))
+            yield "dW 时间和", component, f"dW 逐坐标误差时间和 · {name}", detail, series
 
     models = defaultdict(lambda: defaultdict(dict))
     for row in curves:

@@ -48,19 +48,19 @@ class WritebackReportTest(unittest.TestCase):
         ElementTree.fromstring(svg)
         self.assertIn("dW 30%-70%", (self.dest / "index.html").read_text())
 
-    def test_sparse_prefixes_and_separate_model_trajectories(self):
-        temporal = [dict(scheme="mxfp8_train", step=prefix[-1], sampled_steps=prefix,
+    def test_one_set_of_temporal_curves_and_separate_model_trajectories(self):
+        temporal = [dict(scheme="mxfp8_train", step=step,
                          n=2, mean=1, max=1, min=1, rms=1, std=0)
-                    for prefix in ([1], [15], [1, 30], [15, 30])]
+                    for step in (1, 15, 30)]
         curves = [dict(experiment="test", trajectory=t, seed=42, scheme="mxfp8_train", step=1,
                        metric="train_loss", scope="总体", value=v)
                   for t, v in (("a", 2.1), ("b", 1.9))]
         report.build_report([], [], temporal, curves, self.dest)
-        self.assertEqual(12, len(list(self.dest.rglob("*.svg"))))
+        self.assertEqual(7, len(list(self.dest.rglob("*.svg"))))
         html = (self.dest / "index.html").read_text()
         self.assertNotIn('href="operator_metrics.xlsx"', html)
-        self.assertIn("采样前缀 1, 30", html)
-        self.assertIn("采样前缀 15, 30", html)
+        self.assertEqual(5, html.count('data-key0="dW 时间和" data-key1="全部组件"'))
+        self.assertIn("3 个采样点 · 第 1–30 步", html)
         self.assertIn("a · seed 42", html)
 
     def test_operator_reference_values_and_zoom(self):

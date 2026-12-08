@@ -33,7 +33,7 @@ python3 -m unified_metrics --input "$TRAIN_RUN/applied_bf16" --out "$TRAIN_RUN/r
   --curves "$TRAIN_RUN" --trajectory shared_bf16
 ```
 
-若用独立的验证 summary.csv 或 diagnostics.xlsx，把 --curves 指向对应文件。终点回放的 --input 用 "$REPLAY_OUT/applied_bf16"，轨迹选 endpoint_bf16。要合并同实验、同种子的四个候选各自训练记录，可重复传 --input 并选 --trajectory own。时间前缀、种子、独立轨迹、终点回放及不同实验有各自的观测含义。
+若用独立的验证 summary.csv 或 diagnostics.xlsx，把 --curves 指向对应文件。终点回放的 --input 用 "$REPLAY_OUT/applied_bf16"，轨迹选 endpoint_bf16。要合并同实验、同种子的四个候选各自训练记录，可重复传 --input 并选 --trajectory own。
 
 ## 产物和筛选
 
@@ -46,7 +46,7 @@ python3 -m unified_metrics --input "$TRAIN_RUN/applied_bf16" --out "$TRAIN_RUN/r
 
 图中的紫色虚线标出候选与 BF16 完全一致时的参考值。方差留存率、同号相等率的基线是 100%，信号保留系数 α 的基线是 1。其余有定义的误差与符号指标、dW 时间和及 KL 的基线是 0。ULP 几何均值只统计正误差，完全一致时没有样本。若基线距四种方案的数值较远，图中用断轴单独标出基线，保留局部刻度。
 
-报告目标应为新目录或空目录。可用 --components、--layers、--ranks、--experts、--microbatches、--steps、--schemes 选择多个值（逗号分隔），用 --pooled-only 仅生成合并图表。--steps 对普通表表示合并所选步的观测；对时间和曲线表示筛选已采集前缀的终点，其历史累计仍包括该前缀的早期步。模型级曲线按各自的轨迹和种子标记，其观测范围为整个模型。
+报告目标应为新目录或空目录。可用 --components、--layers、--ranks、--experts、--microbatches、--steps、--schemes 选择多个值（逗号分隔），用 --pooled-only 仅生成合并图表。--steps 对普通表表示合并所选步的观测。对时间和曲线，它筛选要显示的采样步，历史累计仍包括输入中早于这些步的实际更新。模型级曲线按各自的轨迹和种子标记，其观测范围为整个模型。
 
 ## 计算口径
 
@@ -62,4 +62,4 @@ python3 -m unified_metrics --input "$TRAIN_RUN/applied_bf16" --out "$TRAIN_RUN/r
 
 对每个本地 dW 张量，按 **写回后有限参考值的绝对值**稳定排序，使用其全体坐标。切点为 floor(10%×N)、floor(30%×N)、floor(70%×N)。相同幅值按原张量逻辑行优先坐标决定先后。各张量分好段后，在同名段内跨层、专家、rank 或步汇总。幅值段包含参考零，所有以参考非零数为分母的指标在计算时独立排除参考零。分母为零或没有适用样本时留空。
 
-对每个 rank、层、投影、专家、候选格式和固定参数坐标，沿实际采样步累计 S=Σ(Q−R)。差值与累计均在 FP64 中计算。对每个前缀的 S 求有符号均值、最小、最大、RMS 和总体标准差，各前缀独立统计。缺失步不补零。训练日志和 KL 使用原实验的实测定义。
+对每个 rank、层、投影、专家、候选格式和固定参数坐标，沿实际采样步累计 S=Σ(Q−R)。差值与累计均在 FP64 中计算。每个报告采样步取各张量截至该步的最新累计值，再按坐标数合并统计有符号均值、最小、最大、RMS 和总体标准差。专家本步未激活时沿用上一次的累计值，首次观测时才纳入统计。若后续前缀表明某张量已有更新但缺少该步摘要，相应的合并点留空，并在“实验与筛选范围”记录缺失位置。训练日志和 KL 使用原实验的实测定义。
